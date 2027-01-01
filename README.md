@@ -8,6 +8,12 @@
 
 ឯកសារគំរូមានតែ Windows Launcher និង .NET runtime។ កំណែ Web មានប្រព័ន្ធតួអង្គ និងសមតុល្យផ្ទាល់ខ្លួន។ គ្មានការផ្ទេរគណនី ផែនទី ឬមុខងារហ្គេម JX2 Return ដើមទេ។ សូមមើល [របាយការណ៍ឯកសារដើម និងមុខងារ](docs/legacy-audit.md)។
 
+## បើកឱ្យមិត្តភក្តិចូលលេង
+
+បើក `Start-Public.command` លើ Mac ឬ `Start-Public.cmd` លើ Windows។ រង់ចាំ **Public test ready** ហើយចម្លងតំណ HTTPS ក្នុង Terminal ទៅអ្នកលេង។ តំណសាកល្បងនេះផុតពេលបិទកម្មវិធី។ [ការបើក Server សាធារណៈ និងរបៀបដាក់លើ Render + Neon](docs/public.md)។
+
+[Deploy to Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fzhongtianyi1997-ctrl%2FJX2-Immortal) តម្រូវឱ្យកំណត់ `DATABASE_URL` PostgreSQL និង `OWNER_PASSWORD` ក្នុង Render។ ជ្រើសតែគម្រោងឥតគិតថ្លៃ។ ប្រើទិន្នន័យសាកល្បង និងបិទការទទួលប្រាក់ពិត។
+
 ## គេហទំព័រ និងគណនីហ្គេម
 
 [បើកការណែនាំជាភាសាខ្មែរ](docs/website.md)។ Website ថ្មី និងហ្គេមប្រើ Database ដូចគ្នានៅលើ Server មួយ។ ទំព័រ `/register` បង្កើតគណនីអ្នកលេង រួចបើក `/account` ដើម្បីមើល XP និង JP។ ចុចចូលលេងដើម្បីចូលបន្ទប់ប្រយុទ្ធ។ ផ្ទាំងចូលលេងចាស់របស់ Web Edition នៅតែមានតាម `/play`។
