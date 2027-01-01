@@ -203,7 +203,7 @@ async function act(name, val) {
   }
   switch (name) {
     case 'lang': switchLanguage(); render(); break;
-    case 'home': dialog.close(); break;
+    case 'home': location.assign('/'); break;
     case 'login': case 'register': auth(name); break;
     case 'notice': show(L('notice'), '<p>' + esc(status?.notice || defaultNews()) + '</p>'); break;
     case 'help': help(); break;
@@ -306,7 +306,15 @@ panel.addEventListener('submit', e => {
   run(e.submitter || e.target, () => submitForm(e.target.dataset.form, data));
 });
 render();
-refresh().catch(failure);
+async function launch() {
+  await refresh();
+  const target = new URLSearchParams(location.search).get('open');
+  if (!['play','admin','shop','wallet','profile','help'].includes(target)) return;
+  history.replaceState(null, '', '/play');
+  if (target === 'admin' && profile?.user.role !== 'owner') return;
+  await act(target);
+}
+launch().catch(failure);
 setInterval(async () => {
   if (playing || dialog.open || document.hidden || busy) return;
   try { status = await api('status'); version ??= status.version; }

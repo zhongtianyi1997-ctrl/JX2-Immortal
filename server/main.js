@@ -12,6 +12,15 @@ const url = new URL(origin);
 if (url.origin !== origin || (url.protocol !== 'https:' && !(host === '127.0.0.1' && origin === local))) {
   throw new Error('Set PUBLIC_ORIGIN to the exact HTTPS origin without a trailing slash.');
 }
+// The private Codespaces proxy may rewrite Host on its loopback connection.
+// The original HTTPS origin remains mandatory on state-changing requests.
+const preview = process.env.CODESPACES === 'true' && process.env.CODESPACE_PREVIEW === '1' &&
+  host === '127.0.0.1' && url.protocol === 'https:';
+const hosts = new Set([url.host]);
+if (preview) {
+  hosts.add('127.0.0.1:' + port);
+  hosts.add('localhost:' + port);
+}
 const store = openStore();
 const { respond, arena } = createApp(store, origin);
 const clock = setInterval(() => arena.step(), 50);
@@ -19,7 +28,7 @@ const clock = setInterval(() => arena.step(), 50);
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
   try {
     const path = req.url;
-    if (req.headers.host !== url.host || !path.startsWith('/') || path.startsWith('//')) {
+    if (!hosts.has(req.headers.host) || !path.startsWith('/') || path.startsWith('//')) {
       res.writeHead(400).end();
       return;
     }

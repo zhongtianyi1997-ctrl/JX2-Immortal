@@ -4,7 +4,9 @@ import { api } from './api.js';
 
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8', webp: 'image/webp', svg: 'image/svg+xml' };
-const files = ['index.html', 'style.css', 'app.js', 'game.js', 'lang.js', 'moon.webp', 'court.webp', 'seal.svg'];
+const files = ['index.html', 'style.css', 'app.js', 'game.js', 'lang.js', 'moon.webp', 'court.webp', 'seal.svg',
+  'portal.html', 'portal.js', 'portal.css', 'guardian.webp'];
+const portal = new Set(['/', '/register', '/login', '/account']);
 
 export function createApp(store, origin) {
   const assets = new Map();
@@ -27,7 +29,8 @@ export function createApp(store, origin) {
     check(request.method === 'GET' || request.method === 'HEAD', 'method', 405);
     if (url.pathname === '/manifest.json') return Response.json({ version, files: manifest });
     if (url.pathname === '/health') return Response.json({ ok: store.get('SELECT 1 as ok').ok === 1 });
-    const asset = assets.get(url.pathname === '/' ? '/index.html' : url.pathname);
+    const route = portal.has(url.pathname) ? '/portal.html' : url.pathname === '/play' ? '/index.html' : url.pathname;
+    const asset = assets.get(route);
     check(asset, 'missing', 404);
     return new Response(asset.data, { headers: { 'Content-Type': asset.type } });
   }

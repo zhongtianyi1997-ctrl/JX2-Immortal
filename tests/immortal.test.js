@@ -198,3 +198,40 @@ test('SQLite backup preserves account, settings and transaction history', async 
     assert.equal(restored.get('SELECT rate FROM settings').rate,120);
   } finally { restored.db.close(); }
 });
+
+test('portal and arena share the same account, origin, session and XP', async t => {
+  const { respond, client, owner, arena, version } = fixture(t);
+  for (const path of ['/', '/register', '/login', '/account','/play?open=play']) {
+    const page = await respond(new Request(origin + path));
+    assert.equal(page.status,200);
+    assert.equal(page.headers.get('cache-control'),'no-store');
+    const html = await page.text();
+    assert.match(html,path.startsWith('/play') ? /src="\/app.js"/ : /src="\/portal.js"/);
+    assert.doesNotMatch(html,/jx2return\.com/);
+  }
+  const user = client();
+  const data = { name:'PortalUser', password };
+  await user('register',data);
+  const {user:a} = await user('me');
+  assert.equal(a.role,'player');
+  const initial = await user('join',{version});
+  assert.equal(initial.players[0].name,a.name);
+  arena.step();
+  for (const enemy of arena.enemies) Object.assign(enemy,{x:initial.players[0].x,y:390});
+  await user('play',{x:0,y:0,burst:true});
+  arena.step();
+  await user('leave',{});
+  const progress = (await user('me')).user;
+  assert.ok(progress.xp>0);
+  await owner('admin/adjust',{id:a.id,name:a.name,delta:100,key:token(16),reason:'test event'});
+  await user('logout',{});
+  await user('join',{version},401);
+  await user('login',data);
+  const restored = await user('me');
+  assert.equal(restored.user.id,a.id);
+  assert.equal(restored.user.xp,progress.xp);
+  assert.equal(restored.user.jp,100);
+  assert.equal(restored.ledger.length,1);
+  await user('/.openai/hosting.json',undefined,404);
+  await user('/.env',undefined,404);
+});

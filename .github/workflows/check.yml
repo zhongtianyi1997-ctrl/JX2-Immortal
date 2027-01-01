@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -43,7 +43,7 @@ jobs:
           docker compose exec -T game node --input-type=module <<'NODE'
           import http from 'node:http';
           import assert from 'node:assert/strict';
-          for (const path of ['/health','/','/api/status','/moon.webp','/court.webp']) {
+          for (const path of ['/health','/','/register','/account','/login','/play','/api/status','/moon.webp','/court.webp','/guardian.webp']) {
             await new Promise((resolve,reject) => {
               http.get({host:'127.0.0.1',port:3000,path,headers:{Host:process.env.PUBLIC_ORIGIN.slice(8)}}, res => {
                 assert.equal(res.statusCode, 200);
