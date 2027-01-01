@@ -9,8 +9,9 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest.mock import patch as mock_patch
 
-from patch import REQUIRED, byte_range, inspect, preview, stage
+from patch import LoopbackServer, REQUIRED, byte_range, inspect, preview, stage
 
 
 class DesktopTest(unittest.TestCase):
@@ -106,9 +107,19 @@ class DesktopTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 byte_range(header,10)
 
+    def test_preview_binding_does_not_resolve_hostnames(self):
+        address = ("127.0.0.1", 18321)
+        with LoopbackServer(address, None, bind_and_activate=False) as server:
+            with mock_patch("socketserver.TCPServer.server_bind") as bind, \
+                    mock_patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS query")):
+                server.server_bind()
+                bind.assert_called_once_with(server)
+                self.assertEqual((server.server_name, server.server_port), address)
+
     def test_actual_local_http_update_and_resume(self):
         try:
-            server = self.enterContext(preview(self.source))
+            with mock_patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS query")):
+                server = self.enterContext(preview(self.source))
         except OSError as e:
             if e.errno not in (errno.EPERM,errno.EACCES) or os.environ.get("CI"):
                 raise

@@ -12,6 +12,7 @@ import unicodedata
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import unquote, urlsplit
 
 REQUIRED = ("bin/so2game.exe", "bin/jxbi.exe", "bin/msvcm80.dll")
@@ -178,6 +179,14 @@ def byte_range(header, size):
     return first, end
 
 
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The preview uses a literal loopback address. HTTPServer's reverse DNS
+        # lookup can block startup on a Mac with an unavailable resolver.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 @contextlib.contextmanager
 def preview(root, port=0):
     """Private, loopback-only update origin. No credentials or other services."""
@@ -248,7 +257,7 @@ def preview(root, port=0):
                             self.wfile.write(chunk)
                             remaining -= len(chunk)
 
-        with ThreadingHTTPServer(("127.0.0.1", port), Preview) as server:
+        with LoopbackServer(("127.0.0.1", port), Preview) as server:
             address = f"127.0.0.1:{server.server_port}"
             metadata["baseUrl"] = "http://" + address + "/files/"
             manifest = json.dumps(metadata).encode()
