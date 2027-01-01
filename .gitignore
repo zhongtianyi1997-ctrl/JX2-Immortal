@@ -18,3 +18,5 @@ coverage/
 screenshots/
 /dist/
 /immortal-online/
+/JX2-Desktop/
+__pycache__/
