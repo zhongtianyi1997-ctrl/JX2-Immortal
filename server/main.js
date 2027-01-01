@@ -1,0 +1,52 @@
+import { createServer } from 'node:http';
+import { openStore } from './store.js';
+import { createApp } from './app.js';
+
+process.umask(0o077);
+const port = Number(process.env.PORT || 3000);
+const host = process.env.HOST || '127.0.0.1';
+const local = 'http://127.0.0.1:' + port;
+const origin = process.env.PUBLIC_ORIGIN || local;
+const url = new URL(origin);
+if (url.origin !== origin || (url.protocol !== 'https:' && !(host === '127.0.0.1' && origin === local))) {
+  throw new Error('Set PUBLIC_ORIGIN to the exact HTTPS origin without a trailing slash.');
+}
+const store = openStore();
+const { respond, arena } = createApp(store, origin);
+const clock = setInterval(() => arena.step(), 50);
+
+const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+  try {
+    const path = req.url;
+    if (req.headers.host !== url.host || !path.startsWith('/') || path.startsWith('//')) {
+      res.writeHead(400).end();
+      return;
+    }
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 8192) {
+        res.writeHead(413, { Connection: 'close' }).end();
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const request = new Request(origin + path, { method: req.method, headers: req.headers,
+      body: size ? Buffer.concat(chunks) : undefined });
+    // Only enable this with the supplied private reverse proxy. It overwrites X-Real-IP.
+    const ip = process.env.TRUST_PROXY === '1' && req.headers['x-real-ip'] || req.socket.remoteAddress;
+    const response = await respond(request, ip);
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(Buffer.from(await response.arrayBuffer()));
+  } catch {
+    if (!res.headersSent) res.writeHead(400);
+    res.end();
+  }
+});
+
+server.listen(port, host, () => console.log('JX2 Immortal • ' + origin));
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+  clearInterval(clock);
+  server.close(() => store.db.close());
+});

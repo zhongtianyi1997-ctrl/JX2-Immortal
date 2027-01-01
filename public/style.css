@@ -1,0 +1,100 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#eaca93;--white:#fff3d8;--ink:#06151a;--line:#dfbd7d48;--muted:#aac1bf;font:16px/1.62 system-ui,"Khmer Sangam MN","Leelawadee UI",sans-serif;color:#f4ead8;background:var(--ink)}
+body,h1,h2,h3,p{margin:0}
+body{background:linear-gradient(90deg,#01151dde 0%,#061e245e 36%,transparent 62%),linear-gradient(#031116a1,transparent 17%,transparent 62%,#04161cdc 93%,#031219),url(/moon.webp) 60% center/cover fixed no-repeat}
+#home{display:flex;flex-flow:column;min-height:100svh}
+[hidden]{display:none!important}
+header,footer,nav,.tools,.brand,.primary,.row,.kicker,.ghost,.action,.icon,.slot{display:flex;align-items:center}
+header,footer{justify-content:space-between;padding:0 5.3vw;gap:1.5rem}
+header{min-height:86px;background:linear-gradient(#031015b3,#06151a30);border-bottom:1px solid var(--line)}
+.brand{font: bold 31px/1 Georgia,serif;color:var(--white);letter-spacing:-1px;text-decoration:none;gap:12px;white-space:nowrap}
+.brand img{width:44px;height:44px}
+.brand small{display:block;letter-spacing:2.2px;font:normal 10px/1.6 Georgia,serif;letter-spacing:2px;color:var(--gold)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;transition:color .18s,background-color .18s,filter .18s,transform .18s}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible{outline:2px solid #ffe1a4;outline-offset:4px}
+button:hover{color:#ffda94}
+nav{gap:clamp(1.1rem,3.4vw,4rem)}
+nav button,.tools,footer{font-size:14px;font-weight:550}
+nav button{position:relative;text-shadow:0 2px 5px #000;padding:15px 0}
+nav button:first-child{color:var(--gold)}
+nav button:first-child:after{content:'';display:block;width:6px;height:6px;transform:rotate(45deg);background:var(--gold);position:absolute;left:48%;bottom:0}
+.tools{gap:1.2rem}
+.icon{justify-content:center;width:34px;height:34px;color:var(--gold);flex:none}
+svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.ghost,.action,.primary{justify-content:center;gap:10px;padding:.65rem 1.4rem;border:1px solid #ead0959c;background:#0b191eb0;color:var(--gold);font-weight:600;min-height:43px;letter-spacing:.01em;border-radius:3px}
+.ghost:hover,.action:hover,.slot:hover{background:#58391dc9;color:var(--white)}
+main{flex:1;display:flex;align-items:center;padding:5.5vh 0 6vh 7vw}
+.hero{text-align:center;width:min(500px,43vw);text-shadow:0 3px 20px #031016}
+.kicker{justify-content:center;gap:12px;color:#f9daa1;font-size:12px;letter-spacing:.15em;font-weight:500}
+.kicker:before,.kicker:after{content:'';display:block;height:1px;width:13%;background:linear-gradient(to right,transparent,#e3bc7b)}
+.kicker:after{transform:rotate(180deg)}
+h1{color:#f4d9aa;font:italic bold clamp(102px,12.5vw,192px)/.94 Georgia,'Times New Roman',serif;letter-spacing:-.078em;margin:10px 0 .12em;padding-right:.08em;background:linear-gradient(177deg,#fff9dc 12%,#ffeec9 45%,#dca55b 70%,#ffebc1 97%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 5px 3px #130f0990);text-shadow:none}
+h1 span{font-size:.86em}
+h1 small{font:normal .29em/1.15 Georgia,serif;display:block;letter-spacing:.17em;padding-left:.28em;text-transform:uppercase}
+.tag{font:normal 17px/1.9 Georgia,"Khmer Sangam MN","Leelawadee UI",serif;color:#f3e7d2;margin:0 auto clamp(24px,4vh,48px);text-wrap:balance}
+#actions,.row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.primary{min-width:180px;min-height:56px;padding:10px 32px;color:#fff2d7;font-size:18px;background:linear-gradient(105deg,#87251e,#ce4930 45%,#9b291d);text-shadow:0 2px 3px #531308;border:1px solid #f4bc73;box-shadow:inset 0 0 0 3px #851b1552,0 4px 25px #9d25194d;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px)}
+.primary svg{width:25px;height:25px}
+.primary:hover{filter:brightness(1.22);transform:translateY(-2px);color:#fff}
+#actions .ghost{min-height:56px;padding:0 1.8rem}
+#realm,.subtle,.empty{color:var(--muted);font-size:14px}
+#realm{margin-top:18px;display:flex;gap:9px;align-items:center;justify-content:center}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#f08860;box-shadow:0 0 10px currentColor}
+.dot.ok{background:#72e6b6;color:#6feebe}
+footer{min-height:79px;border-top:1px solid var(--line);background:#06141999;color:#d5dcd2}
+footer .row,.tools .row{gap:9px}
+footer svg,footer strong,strong,.link,.gold{color:var(--gold)}
+footer .announcement{justify-content:flex-start;flex:1;min-width:0;flex-wrap:nowrap}
+.announcement span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
+footer button{white-space:nowrap}
+.sep{height:19px;width:1px;background:var(--line)}
+dialog{color:#f4e8d3;border:1px solid #a98552;border-radius:6px;background:radial-gradient(ellipse at top,#1c4145 0%,#0b2027 58%,#09191e);box-shadow:0 20px 90px #000a;width:min(450px,94vw);padding:32px;max-height:90svh;overscroll-behavior:contain}
+dialog.wide{width:min(750px,95vw)}
+dialog::backdrop{background:#010910aa;backdrop-filter:blur(6px)}
+.close{position:absolute;right:12px;top:12px;font-size:27px}
+h2{font:normal 29px/1.6 Georgia,"Khmer Sangam MN","Leelawadee UI",serif;margin:0 20px 18px 0;color:var(--white)}
+h3{font-size:17px;color:var(--gold);margin:18px 0 10px}
+#panel p{margin:10px 0 16px;overflow-wrap:anywhere}
+label{display:block;font-size:14px;color:#e0d8c9;margin:12px 0}
+input:not([type=checkbox]),select{display:block;width:100%;background:#04151a;border:1px solid #87a19e66;border-radius:4px;padding:10px 13px;margin-top:6px;color:#f7efda}
+input:focus,select:focus{outline:1px solid var(--gold)}
+input[type=checkbox]{accent-color:#d6a568;width:17px;height:17px;vertical-align:middle;margin:0 9px 0 0}
+dialog .primary{width:100%;margin:18px auto 8px;min-height:48px;font-size:16px}
+dialog .ghost{font-size:14px;padding:7px 14px;min-height:38px}
+dialog .row{justify-content:flex-start}
+dialog .link{display:block;margin:17px auto 0}
+#message{color:#ffa48a;font-size:14px;margin-top:10px}
+#message:empty{display:none}
+.list{padding:12px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:center;overflow-wrap:anywhere;flex-wrap:wrap;font-size:14px}
+.list small{display:block;color:var(--muted)}
+.wallet{padding:14px 16px;background:#03151a88;border:1px solid var(--line);margin:12px 0}
+.wallet strong{font-size:22px}
+.slot{flex-direction:column;min-width:108px;padding:16px 10px;border:1px solid var(--line);gap:8px;flex:1}
+.slot svg{width:36px;height:36px}
+.ember{color:#ff785c}.jade{color:#6ce8b4}.frost{color:#73cfff}.sun{color:#ffcc60}
+details{margin:12px 0;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--gold)}
+kbd{font-family:inherit;padding:1px 6px;background:#d5c9921c;border:1px solid var(--line);border-radius:4px}
+#arena{position:fixed;inset:0;background:#020d12;display:grid;place-items:center;touch-action:none;user-select:none}
+#court{display:block;width:min(100vw,177.7778svh);aspect-ratio:16/9;touch-action:none}
+#keys{position:absolute;bottom:8px;left:14px;pointer-events:none;text-shadow:0 1px 3px #000;font-size:13px}
+#exit{position:absolute;top:12px;right:12px;background:#051720ce;font-size:14px}
+#pad{display:none;position:absolute;bottom:12px;right:12px;gap:10px}
+#pad button{width:50px;height:50px;border:1px solid var(--gold);border-radius:50%;background:#051720bc}
+@media(pointer:coarse){#pad{display:flex}#keys{display:none}}
+@media(max-width:920px){header,footer{padding:0 3vw;gap:12px}.tools{gap:12px}main{padding-left:4vw}.hero{width:50vw}nav{gap:17px}.brand span{display:none}#actions .ghost,.primary{padding:8px 20px;min-width:132px}.tag{font-size:16px}.tools .ghost{padding:7px 12px}}
+@media(max-width:710px){
+  body{background:linear-gradient(#01141d88,transparent 25%,#05171cc7 52%,#05171c 85%),url(/moon.webp) 77% 0/auto 68svh no-repeat,#05171c}
+  header{flex-wrap:wrap;padding:10px 5vw;gap:7px}.brand span{display:block}.brand img{width:38px;height:38px}
+  nav{order:3;justify-content:space-between;width:100%;gap:4px}nav button{padding:4px 0 10px;font-size:13px}
+  main{align-items:flex-end;padding:23svh 12px 4svh}.hero{width:100%}
+  h1{font-size:clamp(90px,24vw,120px);margin-top:8px}
+  .tag{margin-bottom:18px}.kicker{font-size:10px}
+  footer{padding:14px 5vw;flex-wrap:wrap;justify-content:center;font-size:13px}footer .announcement{flex-basis:100%;justify-content:center}
+  .announcement span{max-width:65vw}dialog{padding:25px 18px}.tools{gap:7px}
+  #keys{display:none}#exit{padding:3px 9px;min-height:30px;top:5px;right:5px;font-size:12px}
+}
+@media(max-width:400px){.brand span{display:none}.tools .ghost{max-width:150px;overflow:hidden}.primary,#actions .ghost{padding:7px 12px;font-size:15px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}

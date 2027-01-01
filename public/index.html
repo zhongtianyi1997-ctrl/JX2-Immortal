@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07171d">
+  <title>JX2 Immortal</title>
+  <link rel="icon" href="/seal.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="home">
+    <header>
+      <a class="brand" href="/"><img src="/seal.svg" alt=""><span>JX2 <small>IMMORTAL</small></span></a>
+      <nav id="nav"></nav>
+      <div class="tools" id="tools"></div>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="kicker" id="kicker">J A D E &nbsp; S U M M I T</div>
+        <h1>JX<span>2</span><small>Immortal</small></h1>
+        <p class="tag" id="tag"></p>
+        <div id="actions"></div>
+        <div id="realm" aria-live="polite"></div>
+      </section>
+    </main>
+    <footer id="footer"></footer>
+  </div>
+  <dialog id="dialog">
+    <form method="dialog" class="close"><button aria-label="Close" class="icon">×</button></form>
+    <section id="panel"></section>
+    <p role="alert" id="message"></p>
+  </dialog>
+  <section id="arena" hidden>
+    <canvas width="1280" height="720" id="court" aria-label="Jade Summit"></canvas>
+    <div id="pad"><button data-key="KeyQ">Q</button><button data-key="Space">⚔</button><button data-key="ShiftLeft">⇢</button></div>
+    <button id="exit" class="ghost" data-act="exit"></button>
+    <div id="keys"></div>
+  </section>
+  <noscript>JX2 Immortal requires JavaScript.</noscript>
+</body>
+</html>

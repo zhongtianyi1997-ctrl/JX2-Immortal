@@ -15,3 +15,4 @@
 *.pem
 node_modules/
 coverage/
+screenshots/
