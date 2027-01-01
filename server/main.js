@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { writeFileSync, rmSync } from 'node:fs';
 import { openStore } from './store.js';
 import { createApp } from './app.js';
-import { checkPublic, connectQuick } from './quick.js';
+import { checkPublic, connectQuick, probeGame } from './quick.js';
 
 process.umask(0o077);
 const port = Number(process.env.PORT || 3000);
@@ -42,6 +42,14 @@ async function database() {
 }
 const store = await database();
 let origin, app, clock, tunnel, closing = false;
+let status;
+function progress(fields) {
+  if (!status) return;
+  Object.assign(status, fields, {updated:new Date().toISOString()});
+  try {
+    writeFileSync('data/public-status.json',JSON.stringify(status,null,2)+'\n',{mode:0o600});
+  } catch { console.warn('Cannot save the launch status.'); }
+}
 function start(address) {
   origin = address;
   app = createApp(store, origin);
@@ -88,6 +96,7 @@ function openBrowser(address) {
 function shutdown(reason) {
   if (closing) return;
   closing = true;
+  progress({state:reason?'failed':'stopped',url:null});
   if (reason) {
     console.error(reason);
     process.exitCode = 1;
@@ -114,21 +123,37 @@ server.listen(port,host,async () => {
   // Start the tunnel only after binding our own server. Never forward an occupied port.
   try {
     rmSync('data/public-url.txt',{force:true});
+    status = {};
+    progress({state:'connecting'});
     tunnel = await connectQuick(port, async (address,signal)=>{
       if (closing) return;
       hosts.add(new URL(address).host);
       start(address);
-      console.log('Checking the public game and registration server…');
-      const reachable = await checkPublic(address,app.version,signal);
+      progress({state:'checking',url:address,version:app.version});
+      console.log('Checking game, database and registration…\nPending verification: ' + address);
+      const localResult = await probeGame(local,app.version,signal);
       if (closing) return;
-      if (!reachable) return shutdown('Public game verification failed. Please retry.');
+      progress({local:localResult});
+      if (localResult!=='ok') return shutdown('Local game check failed: ' + localResult);
+      console.log('Local game OK. Waiting up to 3 minutes for Cloudflare…');
+      const reachable = await checkPublic(address,app.version,signal,result=>{
+        if (result!==status.external) console.log('Public check: ' + result + ' (retrying)');
+        progress({external:result});
+      });
+      if (closing) return;
+      if (!reachable) return shutdown('Public check failed: ' + status.external + '. Tunnel: ' + (status.tunnel || 'pending'));
+      progress({state:'ready',external:'ok'});
       console.log('\nJX2 Immortal • Public test ready\n' + address + '\n' +
         'Register: ' + address + '/register\nPlay: ' + address + '/play\nKeep this window open. Ctrl+C to stop.');
       try {
         writeFileSync('data/public-url.txt',address+'\n',{ mode:0o600 });
       } catch { console.warn('Could not save the current public link. Copy it from this window.'); }
       openBrowser(address);
-    },shutdown);
+    },shutdown,event=>{
+      if (closing || event===status.tunnel) return;
+      console.log('Cloudflare: ' + event);
+      progress({tunnel:event});
+    });
     if (closing) tunnel();
   } catch(err) { shutdown('Public test failed: ' + err.message); }
 });

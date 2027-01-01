@@ -53,10 +53,24 @@ export async function prepareClient() {
   }
 }
 
-export async function connectQuick(port, onReady, onClose) {
+// Keep raw Cloudflare logs (which may contain credentials and request data)
+// out of both the console and the launch status file.
+export function tunnelEvent(line) {
+  if (/Registered tunnel connection/i.test(line)) return 'connected';
+  if (/no such host|failed to resolve|server misbehaving/i.test(line)) return 'dns-error';
+  if (/x509:|certificate verify|tls handshake/i.test(line)) return 'tls-error';
+  if (/unable to reach the origin service/i.test(line)) return 'origin-unreachable';
+  if (/timeout|timed out/i.test(line)) return 'timeout';
+  if (/failed to dial|connection refused|network is unreachable/i.test(line)) return 'connection-failed';
+  if (/retrying connection/i.test(line)) return 'reconnecting';
+}
+
+export async function connectQuick(port, onReady, onClose, onEvent = () => {}) {
   const binary = await prepareClient();
-  const child = spawn(binary,['tunnel','--no-autoupdate','--url','http://127.0.0.1:' + port],
-    {stdio:['ignore','pipe','pipe']});
+  const localHost = '127.0.0.1:' + port;
+  const child = spawn(binary,['tunnel','--no-autoupdate','--http-host-header',localHost,'--url','http://' + localHost],
+    {stdio:['ignore','pipe','pipe'], env:{...process.env,
+      TUNNEL_TRANSPORT_PROTOCOL:process.env.TUNNEL_TRANSPORT_PROTOCOL || 'http2'}});
   const controller = new AbortController();
   let url, stopped = false;
   function stop() {
@@ -73,7 +87,10 @@ export async function connectQuick(port, onReady, onClose) {
   child.once('exit',unexpected);
   for (const stream of [child.stdout, child.stderr]) {
     createInterface({input:stream}).on('line',line=>{
-      if (stopped || url) return;
+      if (stopped) return;
+      const event = tunnelEvent(line);
+      if (event) onEvent(event);
+      if (url) return;
       const assigned = tunnelURL(line);
       if (!assigned) return;
       url=assigned;
@@ -84,15 +101,46 @@ export async function connectQuick(port, onReady, onClose) {
   return stop;
 }
 
-export async function checkPublic(origin,version,signal) {
-  for (let attempt=0;attempt<24 && !signal.aborted;attempt++) {
+export async function probeGame(origin,version,signal) {
+  for (const path of ['/api/status','/health','/','/register','/play']) {
     try {
-      const response = await fetch(origin + '/api/status',{
-        redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])
+      const response = await fetch(origin + path,{
+        redirect:'manual',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])
       });
-      if (response.ok && (await response.json()).version===version) return true;
-    } catch {}
-    await pause(2000,undefined,{signal}).catch(()=>{});
+      if (response.status !== 200) {
+        await response.body?.cancel();
+        return path + ' HTTP ' + response.status;
+      }
+      if (path==='/api/status') {
+        if ((await response.json()).version!==version) return path + ' wrong-version';
+      } else if (path==='/health') {
+        if ((await response.json()).ok!==true) return path + ' database-error';
+      } else {
+        const html = await response.text();
+        const script = path==='/play' ? '/app.js' : '/portal.js';
+        if (!html.includes('<title>JX2 Immortal</title>') || !html.includes('src="'+script+'"')) {
+          return path + ' unexpected-page';
+        }
+      }
+    } catch (err) {
+      const code = err.cause?.code;
+      if (typeof code==='string' && /^[A-Z0-9_]{2,50}$/.test(code)) return path + ' ' + code;
+      if (err.name==='TimeoutError') return path + ' timeout';
+      return path + (err instanceof SyntaxError ? ' invalid-json' : ' fetch-failed');
+    }
+  }
+  return 'ok';
+}
+
+export async function checkPublic(origin,version,signal,report = () => {}) {
+  const timeout = AbortSignal.timeout(180000);
+  const stop = AbortSignal.any([signal,timeout]);
+  while (!stop.aborted) {
+    const result = await probeGame(origin,version,stop);
+    if (stop.aborted) break;
+    if (result==='ok') return true;
+    report(result);
+    await pause(3000,undefined,{signal:stop}).catch(()=>{});
   }
   return false;
 }
