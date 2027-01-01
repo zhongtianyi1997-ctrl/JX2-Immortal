@@ -1,0 +1,10 @@
+**
+!package.json
+!server/
+!server/*.js
+!public/
+!public/*.html
+!public/*.js
+!public/*.css
+!public/*.webp
+!public/*.svg

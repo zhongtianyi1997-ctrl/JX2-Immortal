@@ -1,0 +1,37 @@
+name: jx2-immortal
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      HOST: 0.0.0.0
+      PUBLIC_ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}
+      TRUST_PROXY: "1"
+    volumes:
+      - accounts:/app/data
+      - backups:/app/backups
+    networks: [private]
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [game]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+    networks: [private, edge]
+networks:
+  private:
+    internal: true
+  edge:
+volumes:
+  accounts:
+  backups:
+  certificates:
+  caddy-config:

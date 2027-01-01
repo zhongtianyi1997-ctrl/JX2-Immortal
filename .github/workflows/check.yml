@@ -26,3 +26,33 @@ jobs:
           name: desktop-${{ matrix.os }}
           path: screenshots/*.png
           if-no-files-found: ignore
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOMAIN: game.example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile
+      - run: docker compose up --build -d game
+      - name: Check application, static files and SQLite inside the container
+        run: |
+          docker compose exec -T game node --input-type=module <<'NODE'
+          import http from 'node:http';
+          import assert from 'node:assert/strict';
+          for (const path of ['/health','/','/api/status','/moon.webp','/court.webp']) {
+            await new Promise((resolve,reject) => {
+              http.get({host:'127.0.0.1',port:3000,path,headers:{Host:process.env.PUBLIC_ORIGIN.slice(8)}}, res => {
+                assert.equal(res.statusCode, 200);
+                res.resume();
+                res.on('end', resolve);
+              }).on('error', reject);
+            });
+          }
+          NODE
+          docker compose exec -T game node server/backup.js
+      - if: always()
+        run: docker compose logs game

@@ -46,6 +46,14 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
   }
 });
 
+server.on('error', err => {
+  clearInterval(clock);
+  store.db.close();
+  console.error(err.code === 'EADDRINUSE'
+    ? 'Port in use. If JX2 Immortal is already running, open ' + origin
+    : 'Cannot listen on ' + host + ':' + port + ' (' + err.code + '). Check network permissions.');
+  process.exitCode = 1;
+});
 server.listen(port, host, () => {
   console.log('JX2 Immortal • ' + origin);
   if (process.env.OPEN_BROWSER === '1' && origin === local) {
