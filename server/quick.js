@@ -5,11 +5,12 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { setTimeout as pause } from 'node:timers/promises';
 
-// Official checksums https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2
+// GitHub release asset SHA-256 values (the macOS .tgz values differ from the release notes).
+// https://github.com/cloudflare/cloudflared/releases/expanded_assets/2026.12.2
 const version = '2026.12.2';
 const releases = {
-  'darwin-x64': ['darwin-amd64.tgz','9baf2bba0c2d8e7cf4e78e7a452cd69a045d4c02d4b46e2267d2bb8e5230bbe7'],
-  'darwin-arm64': ['darwin-arm64.tgz','fc141a98e7ea45a691b9c5b72fde614b1e5f17bf4ae3e499084a8da6d6595082'],
+  'darwin-x64': ['darwin-amd64.tgz','f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97'],
+  'darwin-arm64': ['darwin-arm64.tgz','9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3'],
   'win32-x64': ['windows-amd64.exe','6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'],
   'linux-x64': ['linux-amd64','758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2'],
   'linux-arm64': ['linux-arm64','4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947']
