@@ -183,8 +183,9 @@ test('two players share an authoritative wave, level, leave, and respect mainten
 
 test('SQLite backup preserves account, settings and transaction history', async t => {
   const dir = mkdtempSync(join(tmpdir(),'immortal-'));
-  t.after(() => rmSync(dir, { recursive:true,force:true }));
   const { player, owner, store } = fixture(t,join(dir,'source.sqlite'));
+  // Node runs after hooks in registration order. Close SQLite before removing its directory.
+  t.after(() => rmSync(dir, { recursive:true,force:true,maxRetries:3 }));
   await owner('admin/settings',defaults);
   const { user } = await player('me');
   await owner('admin/adjust',{id:user.id,name:user.name,delta:50,key:token(16),reason:'test'});

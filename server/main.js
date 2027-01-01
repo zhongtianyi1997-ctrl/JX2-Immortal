@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { openStore } from './store.js';
 import { createApp } from './app.js';
@@ -45,7 +46,15 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
   }
 });
 
-server.listen(port, host, () => console.log('JX2 Immortal • ' + origin));
+server.listen(port, host, () => {
+  console.log('JX2 Immortal • ' + origin);
+  if (process.env.OPEN_BROWSER === '1' && origin === local) {
+    const launch = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open';
+    const browser = spawn(launch,[origin],{ stdio:'ignore' });
+    browser.on('error', () => console.log('Open ' + origin + ' in your browser.'));
+    browser.unref();
+  }
+});
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
   clearInterval(clock);
   server.close(() => store.db.close());
