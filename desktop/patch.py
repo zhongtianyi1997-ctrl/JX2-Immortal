@@ -55,23 +55,23 @@ def linked(path):
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
-def check_private():
-    original = {name: (PROJECT / name).is_file() for name in REQUIRED}
-    client = inspect(PRIVATE / "Client") if (PRIVATE / "Client").is_dir() else inspect_empty()
+def inventory():
+    client = PRIVATE / "Client"
+    info = inspect(client) if client.is_dir() else inspect_empty()
     server = PRIVATE / "GameServer"
-    server_present = server.is_dir() and any(not f.name.startswith(".") for f in server.iterdir())
+    found = server.is_dir() and any(not f.name.startswith(".") for f in server.iterdir())
+    launcher = "មាន jx2game.exe" if (PROJECT / "jx2game.exe").is_file() else "មិនឃើញ"
+    missing = [] if all((PROJECT / name).is_file() for name in REQUIRED) else info["windowsMissing"]
+    windows = "ខ្វះ " + ", ".join(missing) if missing else "មានឯកសារ ៣ ត្រូវផ្ទៀងផ្ទាត់កំណែ"
+    mac = "មានកញ្ចប់ត្រូវតេស្ត" if info["macAppLayout"] or info["macInstallerName"] else "មិនឃើញ .app / .dmg / .pkg"
+    status = "មានឯកសារ ត្រូវពិនិត្យភាពត្រូវគ្នា" if found else "មិនមានកញ្ចប់ក្នុង JX2-Desktop/GameServer/"
+    return (f"Launcher   {launcher}\nWindows Client   {windows}\nmacOS Client   {mac}\n"
+            f"Game Server   {status}\nការពិនិត្យនេះមិនបើក EXE ឬភ្ជាប់ទៅ Server ទេ។")
+
+
+def check_private():
     print("JX2 Immortal   /   Desktop")
-    print("Windows Launcher   ", "បានរកឃើញ" if (PROJECT / "jx2game.exe").is_file() else "មិនឃើញ")
-    missing = client["windowsMissing"]
-    if all(original.values()) or not missing:
-        print("Windows Client      មានឈ្មោះឯកសារសំខាន់ទាំង ៣។ ត្រូវផ្ទៀងផ្ទាត់កំណែ។")
-    else:
-        print("Windows Client      ខ្វះឯកសារក្នុងថត Client")
-        for name in missing:
-            print("                    " + name)
-    print("macOS Client       ", "មានកញ្ចប់ត្រូវតេស្ត" if client["macAppLayout"] or client["macInstallerName"] else "មិនឃើញ .app, .dmg ឬ .pkg")
-    print("Game Server        ", "មានឯកសារ ត្រូវពិនិត្យភាពត្រូវគ្នា" if server_present else "មិនទាន់មានកញ្ចប់")
-    print("\nបានពិនិត្យក្នុងម៉ាស៊ីនតែប៉ុណ្ណោះ។ មិនបានបើក EXE ឬផ្ញើទិន្នន័យ។")
+    print(inventory())
 
 
 def inspect_empty():
@@ -91,12 +91,15 @@ def release_path(value):
     return value
 
 
-def stage(root, target):
-    """Stage exactly the files explicitly listed by the operator. Never serve the source directory."""
-    root, target = Path(root), Path(target)
-    if linked(root) or linked(root / "release.json") or (root / "release.json").stat().st_size > 8*CHUNK:
+def read_release(root):
+    root = Path(root)
+    descriptor = root / "release.json"
+    if linked(root) or linked(descriptor) or not descriptor.is_file() or descriptor.stat().st_size > 8*CHUNK:
         raise ValueError("Invalid release descriptor.")
-    data = json.loads((root / "release.json").read_text(encoding="utf-8-sig"))
+    return release_metadata(json.loads(descriptor.read_text(encoding="utf-8-sig")))
+
+
+def release_metadata(data):
     if not isinstance(data, dict):
         raise ValueError("Expected a release object.")
     version, platform, files = data.get("version"), data.get("platform"), data.get("files")
@@ -121,13 +124,30 @@ def stage(root, target):
         raise ValueError("Windows package is incomplete. A launcher alone cannot be staged.")
     if platform == "macos" and not any(p.endswith((".dmg", ".pkg")) for p in nonempty):
         raise ValueError("Expected a supplied macOS installer (.dmg or .pkg).")
-    for rel, record in records.items():
-        source = root
-        for part in ("files/" + rel).split("/"):
-            source = source / part
-            if linked(source):
-                raise ValueError("Links cannot be published.")
-        if not source.is_file() or source.stat().st_size != record["size"] or source.stat().st_nlink > 1:
+    return dict(version=version, platform=platform, files=list(records.values()))
+
+
+def source_file(root, rel):
+    source = Path(root)
+    if linked(source):
+        raise ValueError("Source root cannot be a link.")
+    for part in release_path(rel).split("/"):
+        source = source / part
+        if linked(source):
+            raise ValueError("Links cannot be published.")
+    if not source.is_file() or source.stat().st_nlink != 1:
+        raise ValueError("File size or type mismatch.")
+    return source
+
+
+def stage(root, target):
+    """Stage exactly the files explicitly listed by the operator. Never serve the source directory."""
+    root, target = Path(root), Path(target)
+    metadata = read_release(root)
+    for record in metadata["files"]:
+        rel = record["path"]
+        source = source_file(root / "files", rel)
+        if source.stat().st_size != record["size"]:
             raise ValueError("File size or type mismatch.")
         destination = target / rel
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -138,7 +158,7 @@ def stage(root, target):
                 out.write(chunk)
         if check.hexdigest() != record["sha256"] or destination.stat().st_size != record["size"]:
             raise ValueError("Release verification failed.")
-    return dict(version=version, platform=platform, files=list(records.values()))
+    return metadata
 
 
 def byte_range(header, size):

@@ -22,6 +22,9 @@ jobs:
           python-version: '3.12'
       - name: Test desktop update staging and HTTP resume with synthetic packages
         run: python -B -m unittest discover -s desktop -v
+      - name: Check the desktop manager with a disposable release
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        run: python -B desktop/ui_check.py
       - run: npm test
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: node tools/browser-smoke.mjs
