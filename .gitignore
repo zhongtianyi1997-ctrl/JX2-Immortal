@@ -1,0 +1,17 @@
+# Original, unrelated Windows updater
+/jx2game.exe
+/launcher.json
+/runtime/
+*.exe
+*.dll
+*.log
+.DS_Store
+.env*
+!.env.example
+/data/
+/backups/
+*.sqlite*
+*.db*
+*.pem
+node_modules/
+coverage/
