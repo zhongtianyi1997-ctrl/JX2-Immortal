@@ -3,6 +3,15 @@ import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 
 process.umask(0o077);
+const publish = process.argv[2] === '--public';
+if (publish) {
+  console.log('PUBLIC TEST • JX2 Immortal');
+  console.log('This shares your game and player portal via a temporary Cloudflare HTTPS link.');
+  console.log('Anyone with the link can visit. Keep this window open. Press Ctrl+C to stop.');
+}
+delete process.env.DATABASE_URL;
+delete process.env.RENDER_EXTERNAL_URL;
+process.env.IMMORTAL_PUBLIC_TEST = publish ? '1' : '0';
 const store = openStore();
 const initialized = store.get("SELECT 1 FROM accounts WHERE role='owner'");
 store.db.close();
