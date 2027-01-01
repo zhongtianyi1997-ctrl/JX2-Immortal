@@ -28,7 +28,7 @@ export function createApp(store, origin) {
     }
     check(request.method === 'GET' || request.method === 'HEAD', 'method', 405);
     if (url.pathname === '/manifest.json') return Response.json({ version, files: manifest });
-    if (url.pathname === '/health') return Response.json({ ok: store.get('SELECT 1 as ok').ok === 1 });
+    if (url.pathname === '/health') return Response.json({ ok: (await store.get('SELECT 1 as ok')).ok === 1 });
     const route = portal.has(url.pathname) ? '/portal.html' : url.pathname === '/play' ? '/index.html' : url.pathname;
     const asset = assets.get(route);
     check(asset, 'missing', 404);

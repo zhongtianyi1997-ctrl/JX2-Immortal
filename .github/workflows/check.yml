@@ -58,3 +58,28 @@ jobs:
           docker compose exec -T game node server/backup.js
       - if: always()
         run: docker compose logs game
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ephemeral_ci_only
+          POSTGRES_DB: immortal_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d immortal_ci"
+          --health-interval 4s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix server/hosted --ignore-scripts --omit=dev --no-audit
+      - run: node tools/check-hosting.mjs
+        env:
+          PGPASSWORD: ephemeral_ci_only

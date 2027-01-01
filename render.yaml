@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: jx2-immortal
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --prefix server/hosted --ignore-scripts --omit=dev --no-audit
+    startCommand: node server/main.js
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
+      - key: OWNER_NAME
+        value: ImmortalGM
+      - key: OWNER_PASSWORD
+        sync: false

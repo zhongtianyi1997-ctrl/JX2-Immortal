@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
+import { writeFileSync, rmSync } from 'node:fs';
 import { openStore } from './store.js';
 import { createApp } from './app.js';
 import { checkPublic, connectQuick } from './quick.js';
@@ -9,8 +10,10 @@ process.umask(0o077);
 const port = Number(process.env.PORT || 3000);
 const quick = process.env.IMMORTAL_PUBLIC_TEST === '1';
 const local = 'http://127.0.0.1:' + port;
-const host = process.env.HOST || '127.0.0.1';
-const configuredOrigin = process.env.PUBLIC_ORIGIN || local;
+const render = process.env.RENDER === 'true';
+const host = render ? '0.0.0.0' : process.env.HOST || '127.0.0.1';
+const configuredOrigin = process.env.PUBLIC_ORIGIN || (render && process.env.RENDER_EXTERNAL_URL) || local;
+if (render && !process.env.DATABASE_URL) throw Error('Render requires a persistent PostgreSQL database.');
 const url = new URL(configuredOrigin);
 if (url.origin !== configuredOrigin || (url.protocol !== 'https:' && !(host === '127.0.0.1' && configuredOrigin === local))) {
   throw new Error('Set PUBLIC_ORIGIN to the exact HTTPS origin without a trailing slash.');
@@ -24,7 +27,20 @@ if (preview) {
   hosts.add('localhost:' + port);
 }
 
-const store = openStore();
+async function database() {
+  if (!process.env.DATABASE_URL) return openStore();
+  const { postgres, setupOwner } = await import('./hosted/postgres.js');
+  try {
+    const db = await postgres(process.env.DATABASE_URL);
+    await setupOwner(db, process.env.OWNER_NAME || 'ImmortalGM', process.env.OWNER_PASSWORD);
+    return db;
+  } catch (err) {
+    // Do not expose connection strings or credentials in logs.
+    console.error('Cannot prepare the hosted database or owner. Check DATABASE_URL, OWNER_NAME and OWNER_PASSWORD.',err.code || err.name);
+    process.exit(1);
+  }
+}
+const store = await database();
 let origin, app, clock, tunnel, closing = false;
 function start(address) {
   origin = address;
@@ -50,6 +66,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     const request = new Request(origin + path, { method:req.method, headers:req.headers,
       body: size ? Buffer.concat(chunks) : undefined });
     const forwarded = quick ? req.headers['cf-connecting-ip'] :
+      render ? req.headers['x-forwarded-for']?.split(',').at(-1)?.trim() :
       process.env.TRUST_PROXY === '1' ? req.headers['x-real-ip'] : undefined;
     const ip = forwarded && isIP(forwarded) ? forwarded : req.socket.remoteAddress;
     const response = await app.respond(request,ip);
@@ -76,8 +93,14 @@ function shutdown(reason) {
     process.exitCode = 1;
   }
   tunnel?.();
+  if (quick && tunnel) {
+    try { rmSync('data/public-url.txt',{force:true}); } catch {}
+  }
   clearInterval(clock);
-  server.close(() => store.db.close());
+  server.close(async () => {
+    await app?.arena.flush();
+    await store.db.close();
+  });
 }
 server.on('error',err => shutdown(err.code === 'EADDRINUSE'
   ? 'Port in use. Stop any other JX2 Immortal instance with Ctrl+C and try again.'
@@ -90,6 +113,7 @@ server.listen(port,host,async () => {
   }
   // Start the tunnel only after binding our own server. Never forward an occupied port.
   try {
+    rmSync('data/public-url.txt',{force:true});
     tunnel = await connectQuick(port, async (address,signal)=>{
       if (closing) return;
       hosts.add(new URL(address).host);
@@ -100,6 +124,9 @@ server.listen(port,host,async () => {
       if (!reachable) return shutdown('Public game verification failed. Please retry.');
       console.log('\nJX2 Immortal • Public test ready\n' + address + '\n' +
         'Register: ' + address + '/register\nPlay: ' + address + '/play\nKeep this window open. Ctrl+C to stop.');
+      try {
+        writeFileSync('data/public-url.txt',address+'\n',{ mode:0o600 });
+      } catch { console.warn('Could not save the current public link. Copy it from this window.'); }
       openBrowser(address);
     },shutdown);
     if (closing) tunnel();

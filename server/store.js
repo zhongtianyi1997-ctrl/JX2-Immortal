@@ -121,5 +121,23 @@ export function openStore(file = dbPath()) {
       account, actor, delta, row.jp, reason, event, Date.now());
     return row.jp;
   }
-  return { db, get, all, run, transaction, createAccount, audit, changeJP };
+  // SQLite work inside this queue only awaits statement results, never remote I/O.
+  // The desktop CLI also has a synchronous transaction helper above.
+  let pending = Promise.resolve();
+  function atomic(fn) {
+    const job = pending.then(async () => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    });
+    pending = job.catch(() => {});
+    return job;
+  }
+  return { db, get, all, run, transaction, atomic, createAccount, audit, changeJP };
 }

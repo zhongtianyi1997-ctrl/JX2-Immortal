@@ -20,7 +20,38 @@ export class Arena {
   next = 0;
   serial = 0;
 
+  saves = new Map();
   constructor(store) { this.store = store; }
+
+  save(p) {
+    if (!this.store.hosted) {
+      this.store.run('UPDATE accounts SET xp=?, kills=? WHERE id=?',p.xp,p.kills,p.id);
+      return;
+    }
+    // One live arena. Absolute progress makes a retry after a lost reply safe.
+    this.saves.set(p.id,{xp:p.xp,kills:p.kills});
+    if (!this.writing) this.flush();
+  }
+
+  async flush() {
+    if (!this.store.hosted) return;
+    if (this.writing) return this.writing;
+    this.writing = (async()=>{
+      while (this.saves.size) {
+        const [id,value] = this.saves.entries().next().value;
+        try {
+          await this.store.run('UPDATE accounts SET xp=greatest(xp,?),kills=greatest(kills,?) WHERE id=?',
+            value.xp,value.kills,id);
+          if (this.saves.get(id)===value) this.saves.delete(id);
+        } catch (err) {
+          console.error('Could not persist arena progress, retrying',err.code);
+          break;
+        }
+      }
+    })();
+    try { await this.writing; }
+    finally { this.writing = null; }
+  }
 
   join(account) {
     if (this.players.has(account.id)) return;
@@ -87,9 +118,9 @@ export class Arena {
       e.hit = 4;
       if (!e.hp) {
         const reward = e.boss ? 60 : 10;
-        this.store.run('UPDATE accounts SET xp=xp+?, kills=kills+1 WHERE id=?', reward, p.id);
         p.kills++;
         p.xp += reward;
+        this.save(p);
         p.max = 100 + 5 * level(p.xp);
         p.hp = Math.min(p.max, p.hp + 6);
       }
@@ -147,6 +178,10 @@ export class Arena {
   }
 
   step() {
+    if (this.saves.size && !this.writing && Date.now() >= (this.retry || 0)) {
+      this.retry = Date.now() + 3000;
+      this.flush();
+    }
     if (!this.players.size) return;
     this.tick++;
     for (const p of this.players.values()) if (this.tick - p.seen > 200) this.leave(p.id);

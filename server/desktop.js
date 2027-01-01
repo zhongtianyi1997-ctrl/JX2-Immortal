@@ -11,6 +11,7 @@ if (publish) {
 }
 delete process.env.DATABASE_URL;
 delete process.env.RENDER_EXTERNAL_URL;
+delete process.env.RENDER;
 process.env.IMMORTAL_PUBLIC_TEST = publish ? '1' : '0';
 const store = openStore();
 const initialized = store.get("SELECT 1 FROM accounts WHERE role='owner'");
