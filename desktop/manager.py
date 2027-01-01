@@ -7,6 +7,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
+from audit import audit, describe
+from operator_host import configure, local_service, read_config, setup
 from patch import PRIVATE, inspect, inventory, preview, read_release
 from update import prepare, rollback, state, sync
 
@@ -46,6 +48,7 @@ class Manager:
         self.work = queue.Queue()
         self.busy = False
         self.server = None
+        self.operator = False
         self.buttons = []
         self.platform = tk.StringVar(root, "windows")
         self.message = tk.StringVar(root, "ជ្រើសរើស ZIP ឬថតដំឡើង ដើម្បីពិនិត្យឯកសារលើម៉ាស៊ីន។")
@@ -92,6 +95,7 @@ class Manager:
         button(row,"ពិនិត្យ ZIP",self.zip_check,True)
         button(row,"ពិនិត្យថត Client",self.folder_check)
         button(row,"ពិនិត្យ Client និង Server",self.original)
+        button(row,"ផ្ទៀងផ្ទាត់ Update",self.compare)
         panel = tk.Frame(body,bg=PANEL,padx=16,pady=12)
         panel.pack(fill="both",expand=True,pady=(1,8))
         label(panel,"",13,PAPER,self.message,wraplength=665).pack(fill="both",expand=True)
@@ -106,7 +110,9 @@ class Manager:
         button(row,"ត្រឡប់កំណែមុន",self.undo)
         row=line()
         self.switch = button(row,"សាកល្បង HTTP",self.toggle)
-        label(row,"",12,DIM,self.local,wraplength=520).pack(side="left",fill="x",expand=True)
+        self.host = button(row,"បើកសេវា Update",self.operate)
+        self.controls = button(row,"កំណត់ Server",self.settings)
+        label(row,"",12,DIM,self.local,wraplength=320).pack(side="left",fill="x",expand=True)
         label(body,"ឯកសារដើមនៅដដែល។ ច្បាប់ចម្លងថ្មីរក្សាទុកក្នុង JX2-Desktop/Managed/។",12,DIM).pack(fill="x")
         self.refresh()
         root.after(80,self.poll)
@@ -140,13 +146,25 @@ class Manager:
                 item.configure(state="normal")
             self.message.set(result)
             self.refresh()
-            self.switch.configure(text="បិទ HTTP" if self.server else "សាកល្បង HTTP")
-            self.local.set(f"http://127.0.0.1:{self.server[1].server_port}/manifest.json" if self.server
+            self.switch.configure(text="បិទ HTTP" if self.server and not self.operator else "សាកល្បង HTTP",
+                                  state="disabled" if self.operator else "normal")
+            self.host.configure(text="បិទសេវា Update" if self.operator else "បើកសេវា Update",
+                                state="disabled" if self.server and not self.operator else "normal")
+            self.controls.configure(state="disabled" if self.server else "normal")
+            endpoint = "health" if self.operator else "manifest.json"
+            self.local.set(f"http://127.0.0.1:{self.server[1].server_port}/{endpoint}" if self.server
                            else "Update preview   ·   បិទ")
         self.root.after(80,self.poll)
 
     def original(self):
         self.run(inventory)
+
+    def compare(self):
+        base = HOME.parent
+        name = filedialog.askopenfilename(parent=self.root, filetypes=[("Update index","*.json")],
+                                          initialdir=str(base / "Analysis"))
+        if name:
+            self.run(lambda: describe(audit(Path(name), base / "Client", base.parent)))
 
     def zip_check(self):
         selected = filedialog.askopenfilename(parent=self.root,filetypes=[("ZIP","*.zip")])
@@ -182,6 +200,9 @@ class Manager:
             self.message.set("សូមជ្រើសឯកសារ release.json។")
 
     def apply(self):
+        if self.operator and self.platform.get() != "windows":
+            self.message.set("សេវា Update នេះសម្រាប់ Windows។ សូមបិទសេវាមុនប្រើកញ្ចប់ Mac។")
+            return
         path = self.choose_release()
         if not path:
             return
@@ -199,15 +220,66 @@ class Manager:
         if messagebox.askyesno("JX2 Immortal","ត្រឡប់ទៅកំណែមុនសម្រាប់ "+platform+"?",parent=self.root):
             self.run(lambda:"បានត្រឡប់ទៅកំណែមុន\n"+str(rollback(HOME,platform) / "files"))
 
+    def start_http(self, service, operator=False):
+        with contextlib.ExitStack() as stack:
+            server = stack.enter_context(service)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.server = (stack.pop_all(), server, thread)
+            self.operator = operator
+
+    def settings(self):
+        if self.server:
+            return
+        home = HOME.parent / "Operator"
+        try:
+            if not (home / "settings.json").exists():
+                setup(home, HOME.parent.parent)
+            current = read_config(home, "settings.json")
+        except (ValueError, OSError) as exc:
+            self.message.set("ការងារបានឈប់។\n" + str(exc))
+            return
+        address = simpledialog.askstring("JX2 Immortal", "IPv4 របស់ Game Server ផ្ទាល់ខ្លួន។ ទុកទំនេរបើមិនទាន់មាន។",
+                                         parent=self.root, initialvalue=current.get("gameServerIPv4") or "")
+        if address is None:
+            return
+        selected = messagebox.askyesnocancel("JX2 Immortal",
+            "បើកការចែកចាយកញ្ចប់ Windows ក្នុងម៉ាស៊ីននេះ?\nត្រូវមាន Operator/WindowsRelease/release.json។",
+            parent=self.root)
+        if selected is None:
+            return
+        def task():
+            configure(home, address.strip() or None, selected)
+            return "បានរក្សាទុកការកំណត់។ ចុច បើកសេវា Update ដើម្បីប្រើ។"
+        self.run(task)
+
+    def operate(self):
+        if self.server:
+            if self.operator:
+                self.run(self.stop)
+            return
+        def task():
+            home = HOME.parent / "Operator"
+            self.start_http(local_service(home, HOME.parent.parent), operator=True)
+            httpd = self.server[1]
+            update = "មានកញ្ចប់" if httpd.update_ready else "គ្មានកញ្ចប់"
+            listed = "បានកំណត់ IP" if httpd.server_listed else "មិនទាន់កំណត់ IP"
+            return (f"Update ក្នុងម៉ាស៊ីន   ·   {update}\nបញ្ជី Server   ·   {listed}\n"
+                    "សេវានេះមិនទទួល Login ឬបើកហ្គេមទេ។\nបិទសេវាមុនផ្លាស់ប្ដូរការកំណត់។")
+        self.run(task)
+
     def stop(self):
         stack,server,thread=self.server
         server.shutdown()
         thread.join()
         stack.close()
         self.server=None
+        self.operator=False
         return "បានបិទការសាកល្បង HTTP។"
 
     def toggle(self):
+        if self.operator:
+            return
         if self.server:
             self.run(self.stop)
             return
@@ -218,11 +290,7 @@ class Manager:
         def task():
             if read_release(path)["platform"]!=platform:
                 raise ValueError("សូមជ្រើសប្រព័ន្ធឱ្យត្រូវនឹង release.json។")
-            with contextlib.ExitStack() as stack:
-                server=stack.enter_context(preview(path))
-                thread=threading.Thread(target=server.serve_forever,daemon=True)
-                thread.start()
-                self.server=(stack.pop_all(),server,thread)
+            self.start_http(preview(path))
             return "HTTP កំពុងដំណើរការលើម៉ាស៊ីននេះតែប៉ុណ្ណោះ។\nចុច Update / Repair រួចជ្រើស release.json ដដែល ដើម្បីតេស្តការទាញ។"
         self.run(task)
 

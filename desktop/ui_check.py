@@ -1,4 +1,6 @@
 """Exercise the real Tk event loop, replacing only the native file pickers."""
+import hashlib
+import json
 import tempfile
 import time
 import tkinter as tk
@@ -11,7 +13,7 @@ from update import state
 
 
 def smoke(folder):
-    manager.HOME = folder / "managed"
+    manager.HOME = folder / "JX2-Desktop" / "Managed"
     root = tk.Tk()
     root.withdraw()
     app = manager.Manager(root)
@@ -37,6 +39,27 @@ def smoke(folder):
             app.zip_check()
             finish()
             assert "bin/so2game.exe" in app.message.get()
+        index = folder / "index.json"
+        index.write_text(json.dumps({
+            "version": "test-abc", "launcherVersion": "v2",
+            "files": [{"path": "bin/demo", "size": 1, "sha256": hashlib.sha256(b"x").hexdigest()}],
+        }))
+        with patch.object(manager.filedialog, "askopenfilename", return_value=str(index)):
+            app.compare()
+            finish()
+            assert "test-abc" in app.message.get() and "0/1" in app.message.get()
+        with patch.object(manager.simpledialog, "askstring", return_value="192.168.1.7"), \
+                patch.object(manager.messagebox, "askyesnocancel", return_value=False):
+            app.settings()
+            finish()
+        app.operate()
+        finish()
+        assert app.operator and app.local.get().endswith("/health")
+        assert app.server[1].server_listed and not app.server[1].update_ready
+        assert (manager.HOME.parent / "Operator" / "launcher.json").is_file()
+        app.operate()
+        finish()
+        assert not app.operator and not app.server
         app.platform.set("macos")
         for version in ("v1","v2"):
             source = folder / version
@@ -69,7 +92,7 @@ def smoke(folder):
             app.undo()
             finish()
             assert manager.current_version("macos") == "v1"
-        print("Verified Tk window, package scan, prepare, preview, HTTP delivery, repair, rollback and shutdown.")
+        print("Verified Tk window, update audit, operator service, package scan, prepare, preview, HTTP delivery, repair, rollback and shutdown.")
     finally:
         if app.server:
             app.stop()

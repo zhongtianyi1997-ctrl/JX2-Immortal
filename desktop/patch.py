@@ -108,6 +108,18 @@ def release_metadata(data):
         raise ValueError("A release version is required.")
     if platform not in ("windows", "macos") or not isinstance(files, list) or not files:
         raise ValueError("Select one platform and an explicit file list.")
+    rows = validate_files(files)
+    nonempty = {row["path"].casefold() for row in rows if row["size"]}
+    if platform == "windows" and not set(REQUIRED).issubset(nonempty):
+        raise ValueError("Windows package is incomplete. A launcher alone cannot be staged.")
+    if platform == "macos" and not any(p.endswith((".dmg", ".pkg")) for p in nonempty):
+        raise ValueError("Expected a supplied macOS installer (.dmg or .pkg).")
+    return dict(version=version, platform=platform, files=rows)
+
+
+def validate_files(files):
+    if not isinstance(files, list):
+        raise ValueError("Expected a file list.")
     records = {}
     unique = set()
     for row in files:
@@ -120,12 +132,7 @@ def release_metadata(data):
             raise ValueError("Duplicate path, invalid size or invalid SHA-256.")
         unique.add(normalized)
         records[rel] = dict(path=rel, size=size, sha256=digest)
-    nonempty = {path.casefold() for path, row in records.items() if row["size"]}
-    if platform == "windows" and not set(REQUIRED).issubset(nonempty):
-        raise ValueError("Windows package is incomplete. A launcher alone cannot be staged.")
-    if platform == "macos" and not any(p.endswith((".dmg", ".pkg")) for p in nonempty):
-        raise ValueError("Expected a supplied macOS installer (.dmg or .pkg).")
-    return dict(version=version, platform=platform, files=list(records.values()))
+    return list(records.values())
 
 
 def source_file(root, rel):
@@ -188,12 +195,15 @@ class LoopbackServer(ThreadingHTTPServer):
 
 
 @contextlib.contextmanager
-def preview(root, port=0):
-    """Private, loopback-only update origin. No credentials or other services."""
+def preview(root, port=0, *, directory=None):
+    """Loopback update origin. Only explicit operator mode serves a directory."""
+    if root is None and directory is None:
+        raise ValueError("A release or an operator directory is required.")
     with tempfile.TemporaryDirectory(prefix="jx2-preview-") as folder:
         temp = Path(folder)
-        metadata = stage(root, temp)
-        allowed = {"/files/" + row["path"]:row for row in metadata["files"]}
+        metadata = stage(root, temp) if root is not None else None
+        allowed = {"/files/" + row["path"]:row for row in metadata["files"]} if metadata else {}
+        responses = {}
 
         class Preview(BaseHTTPRequestHandler):
             def log_message(self, fmt, *args):
@@ -215,14 +225,16 @@ def preview(root, port=0):
                     return self.send_error(400)
                 if url.netloc or url.scheme:
                     return self.send_error(400)
-                if path == "/manifest.json":
-                    self.send_response(200)
+                if path in responses:
+                    status, payload = responses[path]
+                    self.send_response(status)
                     self.send_header("Content-Type","application/json")
-                    self.send_header("Content-Length",str(len(manifest)))
+                    self.send_header("Content-Length",str(len(payload)))
                     self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
                     self.end_headers()
                     if body:
-                        self.wfile.write(manifest)
+                        self.wfile.write(payload)
                     return
                 row = allowed.get(path)
                 if row is None:
@@ -259,8 +271,20 @@ def preview(root, port=0):
 
         with LoopbackServer(("127.0.0.1", port), Preview) as server:
             address = f"127.0.0.1:{server.server_port}"
-            metadata["baseUrl"] = "http://" + address + "/files/"
-            manifest = json.dumps(metadata).encode()
+            server.update_ready = bool(metadata)
+            server.server_listed = bool(directory and directory["ok"] is True)
+            if metadata:
+                metadata["baseUrl"] = "http://" + address + "/files/"
+                responses["/manifest.json"] = 200, json.dumps(metadata).encode()
+            else:
+                responses["/manifest.json"] = 503, b'{"error":"no_client_release"}'
+            if directory is not None:
+                listed = server.server_listed
+                responses["/api/client/server-list"] = (200 if listed else 503), json.dumps(directory).encode()
+                responses["/health"] = 200, json.dumps({
+                    "service": "JX2 Immortal", "updateReady": server.update_ready,
+                    "serverListed": listed, "gameLoginVerified": False,
+                }).encode()
             yield server
 
 
