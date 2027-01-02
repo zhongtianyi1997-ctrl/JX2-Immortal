@@ -11,7 +11,7 @@ from time import localtime, strftime
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from accounts import Accounts, character_name
+from accounts import Accounts, character_name, operator_root
 from private_host import PrivateHost, login_character
 
 ACTIONS = {
@@ -65,7 +65,7 @@ def test_login(root, name, password, *, display=None, character=None):
 
 class AccountPanel:
     def __init__(self, parent, private):
-        self.store = Accounts(private)
+        self.store = Accounts(operator_root(private))
         self.host = PrivateHost(self.store)
         self.active = None
         self.timer = None

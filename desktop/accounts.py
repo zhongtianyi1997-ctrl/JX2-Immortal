@@ -19,6 +19,23 @@ TICKET_TTL = 30
 LEASE_TTL = 90
 
 
+def operator_root(private=DEFAULT_ROOT):
+    """Keep new macOS account stores out of iCloud Desktop. Preserve legacy installations."""
+    private = Path(private)
+    if sys.platform != 'darwin' or private != DEFAULT_ROOT:
+        return private
+    application = Path.home() / 'Library/Application Support/JX2 Immortal'
+    installation = hashlib.sha256(os.fsencode(private.resolve())).hexdigest()[:16]
+    local = application / installation
+    if os.path.lexists(private / 'Accounts/players.sqlite') and not os.path.lexists(local / 'Accounts/players.sqlite'):
+        return private
+    application.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _safe(application, True)
+    local.mkdir(mode=0o700, exist_ok=True)
+    _safe(local, True)
+    return local
+
+
 def _safe(path, folder=False):
     s = path.lstat()
     if stat.S_ISLNK(s.st_mode) or getattr(s, 'st_file_attributes', 0) & 0x400:

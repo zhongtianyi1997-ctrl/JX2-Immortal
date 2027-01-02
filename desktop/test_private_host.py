@@ -18,6 +18,24 @@ import accounts
 from private_host import Handler, LOCAL, PrivateHost, dispatch, login_character
 
 
+class StorageTests(unittest.TestCase):
+    def test_mac_creates_install_specific_store_outside_desktop_and_preserves_legacy(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(accounts.sys, 'platform', 'darwin'), \
+                patch.object(Path, 'home', return_value=Path(folder)):
+            old = Path(folder) / 'Desktop/JX2-Desktop'
+            old.mkdir(parents=True)
+            with patch.object(accounts, 'DEFAULT_ROOT', old):
+                legacy = accounts.Accounts(old)
+                self.assertEqual(accounts.operator_root(old), old)
+                legacy.path.rename(legacy.path.with_suffix('.saved'))
+                isolated = accounts.operator_root(old)
+                self.assertIn(Path(folder) / 'Library/Application Support/JX2 Immortal', isolated.parents)
+                saved = accounts.Accounts(isolated)
+                self.assertEqual(accounts.operator_root(old), isolated)
+                self.assertTrue(saved.path.exists())
+                self.assertFalse(legacy.path.exists())
+
+
 class PrivateServices(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

@@ -11,7 +11,7 @@ import sqlite3
 import tempfile
 import threading
 
-from accounts import Accounts, request
+from accounts import Accounts, operator_root, request
 from patch import LoopbackServer
 
 LOCAL = '127.0.0.1'
@@ -147,7 +147,7 @@ class PrivateHost:
     @contextlib.contextmanager
     def adapter_files(self):
         # Only the explicitly started command-line host shares keys with local adapters.
-        with tempfile.TemporaryDirectory(dir=self.store.path.parent, prefix='host-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='jx2-host-') as tmp:
             for path, key in self.server.keys.items():
                 dest = Path(tmp) / (path.split('/')[-1] + '.json')
                 fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -188,7 +188,7 @@ def login_character(call, name, password, *, character=None, display=None):
 if __name__ == '__main__':
     os.umask(0o077)
     try:
-        with contextlib.closing(PrivateHost(Accounts()).start()) as host, host.adapter_files() as folder:
+        with contextlib.closing(PrivateHost(Accounts(operator_root())).start()) as host, host.adapter_files() as folder:
             print(f'Local login and session services on {LOCAL}:{host.server.server_port}', flush=True)
             print(f'Private adapter settings in {folder}', flush=True)
             print('No JX2 game protocol or world. Press Ctrl+C to stop.', flush=True)

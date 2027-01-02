@@ -9,7 +9,7 @@
 1. ចុច **បង្កើតគណនី**។ ជ្រើស Game ID ថ្មី ៣–២០ តួ។ ចាប់ផ្ដើមដោយអក្សរឡាតាំង ហើយអាចប្រើអក្សរ លេខ និងសញ្ញា `_`។ ប្រើពាក្យសម្ងាត់ថ្មី ១២–១២៨ តួ។ កុំប្រើពាក្យសម្ងាត់របស់ JX2 Return។
 2. ជ្រើសឈ្មោះក្នុង **Players** ហើយចុច **សាក Login**។ សេវាឯកជនផ្ទៀងផ្ទាត់គណនី បង្កើត Session ពិនិត្យវា រួចបញ្ចប់ភ្លាម។ ការសាកខុស ៥ ដងជាប់គ្នាផ្អាកការចូលគណនីនោះ ៦០ វិនាទី។
 3. ប៊ូតុង **ផ្អាក / បើក** ប្ដូរសិទ្ធិចូល។ ការផ្អាក ការបើក ការប្ដូរពាក្យសម្ងាត់ និង **បញ្ចប់ Session** លុបសិទ្ធិចូលចាស់ទាំងអស់របស់គណនីដែលបានជ្រើស។ **History** បង្ហាញសកម្មភាពថ្មីបំផុត ១០០។
-4. បិទផ្ទាំងហើយបើកវិញ ដើម្បីពិនិត្យថាគណនីបានរក្សាទុក។ ឯកសារ `JX2-Desktop/Accounts/players.sqlite` នៅក្នុងថតគម្រោងនេះ។ កុំចែកចាយថត Accounts។ ការពន្លាកម្មវិធីនៅទីតាំងផ្សេងប្រើឃ្លាំងគណនីដាច់ដោយឡែក។
+4. បិទផ្ទាំងហើយបើកវិញ ដើម្បីពិនិត្យថាគណនីបានរក្សាទុក។ លើ Mac ការដំឡើងថ្មីរក្សាគណនីក្នុង `~/Library/Application Support/JX2 Immortal/<installation>/Accounts/players.sqlite`។ លើ Windows និងការដំឡើង Mac ដែលមានតែឃ្លាំងចាស់ កម្មវិធីប្រើ `JX2-Desktop/Accounts/players.sqlite`។ កុំចែកចាយថត Accounts។ ការផ្លាស់ប្ដូរទីតាំងគម្រោងអាចនាំទៅឃ្លាំងផ្សេង។
 
 ### តួអង្គក្នុងឃ្លាំងឯកជន
 
@@ -47,7 +47,7 @@ Session expiry uses Unix seconds and lasts 30 minutes. Failed requests return `{
 
 ### Local server integration
 
-For a separate trusted adapter on the same computer, run `python3 -B desktop/private_host.py` or `py -3 -B desktop/private_host.py` on Windows. The command prints a temporary settings directory inside `Accounts`. Stop it with Ctrl+C. The Desktop Manager runs its own instance with in-memory keys only. Both modes use the same player database. Keep the settings private and use one instance for a given integration.
+For a separate trusted adapter on the same computer, run `python3 -B desktop/private_host.py` or `py -3 -B desktop/private_host.py` on Windows. The command prints a private temporary settings directory outside the project. Stop it with Ctrl+C. The Desktop Manager runs its own instance with in-memory keys only. Both modes use the same player database. Keep the settings private and use one instance for a given integration.
 
 The command-line instance writes `login.json` and `session.json`. Each contains a separate key, path and port. POST a UTF-8 JSON object of at most 4096 bytes to the literal loopback host 127.0.0.1 using those values. Set `Content-Type: application/json` and `Authorization: Bearer <key>`. There is no public listener, account administration, browser origin, snapshot upload or game data download on either route. Never forward these ports or copy adapter keys into a player client.
 

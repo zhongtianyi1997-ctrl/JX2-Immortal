@@ -177,7 +177,7 @@ class Manager:
         try:
             self.account_panel = AccountPanel(self.root, HOME.parent)
         except (OSError, ValueError, sqlite3.Error):
-            self.message.set("មិនអាចបើកទិន្នន័យគណនីឯកជនក្នុង JX2-Desktop/Accounts បានទេ។")
+            self.message.set("មិនអាចបើកឃ្លាំងគណនីឯកជនក្នុងម៉ាស៊ីនបានទេ។")
 
     def compare(self):
         base = HOME.parent
