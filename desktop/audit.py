@@ -64,13 +64,16 @@ def audit(index, client, launcher):
 
 def describe(result):
     client, launcher = result["client"], result["launcher"]
+    note = ""
+    if "bin/data/serverlist_override.pak" in client["different"]:
+        note = "serverlist_override.pak ខុសពីបញ្ជី Update។ ឯកសារនេះអាចផ្លាស់ប្ដូរពេលចុច Play។\n"
     return (
         f'Client {result["version"]}    ·    {client["matched"]}/{client["count"]} ឯកសារត្រូវគ្នា'
         f'    ·    {client["bytes"]/1e9:.2f} GB\n'
-        f'ខ្វះ {len(client["missing"])}    ·    ខុសកំណែ {len(client["different"])}'
+        f'ខ្វះ {len(client["missing"])}    ·    ខ្លឹមសារខុសគ្នា {len(client["different"])}'
         f'    ·    {client["splitFiles"]} ឯកសារបែងជា {client["parts"]} ផ្នែក\n'
         f'Launcher {result["launcherVersion"]}    ·    {launcher["matched"]}/{launcher["count"]} ឯកសារត្រូវគ្នា\n'
-        "បានពិនិត្យក្នុងម៉ាស៊ីន។ គ្មានការទាញឯកសារ ឬប្ដូរ EXE ទេ។"
+        f"{note}បានពិនិត្យក្នុងម៉ាស៊ីន។ គ្មានការទាញឯកសារ ឬប្ដូរ EXE ទេ។"
     )
 
 

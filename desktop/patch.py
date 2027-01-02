@@ -66,23 +66,63 @@ def installation(private):
     return private / "Client", private.parent
 
 
-def inventory():
-    client, host = installation(PRIVATE)
+def read_config(root, name):
+    file = source_file(root, name)
+    if file.stat().st_size > 65536:
+        raise ValueError("Unexpected configuration size.")
+    doc = json.loads(file.read_text(encoding="utf-8-sig"))
+    if not isinstance(doc, dict):
+        raise ValueError("Expected a configuration object.")
+    return doc
+
+
+def profile_summary(private, host):
+    """Compare the two files only. Never display arbitrary URLs or claim a connection."""
+    def profile(folder):
+        try:
+            path = (folder / "launcher.json").relative_to(private.parent)
+            return read_config(private.parent, path.as_posix())
+        except (OSError, ValueError, RecursionError):
+            return {}
+
+    installed = profile(host)
+    staged = profile(private / "Operator")
+
+    def describe(key, original):
+        value = installed.get(key)
+        if value == original:
+            return "JX2 Return"
+        if not isinstance(value, str) or not value.strip():
+            return "មិនបញ្ជាក់"
+        if value == staged.get(key):
+            return "ដូចឯកសារ Operator"
+        return "ផ្សេង"
+
+    api = describe("clientApiOrigin", "https://api.jx2return.com")
+    update = describe("manifestUrl", "https://cdn.jx2return.com/manifest.json")
+    return f"launcher.json   ·   Update   {update}   ·   API   {api}"
+
+
+def inventory(private=PRIVATE):
+    project = private.parent
+    client, host = installation(private)
     info = inspect(client) if client.is_dir() else inspect_empty()
-    server = PRIVATE / "GameServer"
-    found = server.is_dir() and any(not f.name.startswith(".") for f in server.iterdir())
-    launcher = "មាន jx2game.exe" if (PROJECT / "jx2game.exe").is_file() else "មិនឃើញ"
-    missing = [] if all((PROJECT / name).is_file() for name in REQUIRED) else info["windowsMissing"]
+    server = private / "GameServer"
+    found = server.is_dir() and not linked(server) and any(
+        not f.name.startswith(".") and not linked(f) for f in server.iterdir())
+    launcher = "មាន jx2game.exe" if (host / "jx2game.exe").is_file() else "មិនឃើញ"
+    missing = [] if host == project and all((project / name).is_file() for name in REQUIRED) else info["windowsMissing"]
     windows = "ខ្វះ " + ", ".join(missing) if missing else "មានឯកសារ ៣ ត្រូវផ្ទៀងផ្ទាត់កំណែ"
     mac = "មានកញ្ចប់ត្រូវតេស្ត" if info["macAppLayout"] or info["macInstallerName"] else "មិនឃើញ .app / .dmg / .pkg"
-    if host != PROJECT:
+    if host != project:
         complete = (client / ".jx2launcher/install-complete").is_file()
-        mac = "Wine · " + ("Update បានចប់។ ត្រូវតេស្ត Play" if complete else "រកឃើញ Client។ កំពុងរង់ចាំ Update")
-    elif (PROJECT / "JX2 Immortal.app/Contents/MacOS/JX2Mac").is_file():
+        mac = "Wine · " + ("Update បានចប់" if complete else "រកឃើញ Client។ កំពុងរង់ចាំ Update")
+    elif (project / "JX2 Immortal.app/Contents/MacOS/JX2Mac").is_file():
         mac = "មានកម្មវិធីបើក EXE តាម Wine"
     status = "មានឯកសារ ត្រូវពិនិត្យភាពត្រូវគ្នា" if found else "មិនមានកញ្ចប់ក្នុង JX2-Desktop/GameServer/"
     return (f"Launcher   {launcher}\nWindows Client   {windows}\nmacOS Client   {mac}\n"
-            f"Game Server   {status}\nការពិនិត្យនេះមិនបើក EXE ឬភ្ជាប់ទៅ Server ទេ។")
+            f"{profile_summary(private, host)}\nGame Server   {status}\n"
+            "បញ្ជីសាកល្បងមិនប្ដូរ Server ក្នុងហ្គេមទេ។ ការពិនិត្យនេះមិនសាក Login ទេ។")
 
 
 def check_private():

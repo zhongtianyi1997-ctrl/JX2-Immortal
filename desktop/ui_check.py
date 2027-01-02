@@ -31,6 +31,7 @@ def smoke(folder):
     try:
         finish()
         assert "Game Server" in app.message.get()
+        assert "launcher.json" in app.message.get()
         print("Tk", tk.TkVersion, "window", root.winfo_reqwidth(), root.winfo_reqheight(), flush=True)
         archive = folder / "launcher.zip"
         with zipfile.ZipFile(archive, "w") as z:
@@ -52,6 +53,7 @@ def smoke(folder):
                 patch.object(manager.messagebox, "askyesnocancel", return_value=False):
             app.settings()
             finish()
+            assert "Operator" in app.message.get() and "launcher.json" in app.message.get()
         app.operate()
         finish()
         assert app.operator and app.local.get().endswith("/health")

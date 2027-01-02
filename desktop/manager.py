@@ -8,8 +8,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
 from audit import audit, describe
-from operator_host import configure, local_service, read_config, setup
-from patch import PRIVATE, inspect, installation, inventory, preview, read_release
+from operator_host import configure, local_service, setup
+from patch import PRIVATE, inspect, installation, inventory, preview, read_config, read_release
 from update import prepare, rollback, state, sync
 
 HOME = PRIVATE / "Managed"
@@ -111,7 +111,7 @@ class Manager:
         row=line()
         self.switch = button(row,"សាកល្បង HTTP",self.toggle)
         self.host = button(row,"បើកសេវា Update",self.operate)
-        self.controls = button(row,"កំណត់ Server",self.settings)
+        self.controls = button(row,"បញ្ជី Server សាកល្បង",self.settings)
         label(row,"",12,DIM,self.local,wraplength=320).pack(side="left",fill="x",expand=True)
         label(body,"ឯកសារដើមនៅដដែល។ ច្បាប់ចម្លងថ្មីរក្សាទុកក្នុង JX2-Desktop/Managed/។",12,DIM).pack(fill="x")
         self.refresh()
@@ -157,7 +157,7 @@ class Manager:
         self.root.after(80,self.poll)
 
     def original(self):
-        self.run(inventory)
+        self.run(lambda: inventory(HOME.parent))
 
     def compare(self):
         base = HOME.parent
@@ -239,7 +239,8 @@ class Manager:
         except (ValueError, OSError) as exc:
             self.message.set("ការងារបានឈប់។\n" + str(exc))
             return
-        address = simpledialog.askstring("JX2 Immortal", "IPv4 របស់ Game Server ផ្ទាល់ខ្លួន។ ទុកទំនេរបើមិនទាន់មាន។",
+        address = simpledialog.askstring("JX2 Immortal", "IPv4 សម្រាប់បញ្ជីសាកល្បង។ ទុកទំនេរបើមិនទាន់មាន។\n"
+                                         "ការរក្សាទុកមិនប្ដូរ Server ដែលហ្គេមប្រើទេ។",
                                          parent=self.root, initialvalue=current.get("gameServerIPv4") or "")
         if address is None:
             return
@@ -250,7 +251,7 @@ class Manager:
             return
         def task():
             configure(home, address.strip() or None, selected)
-            return "បានរក្សាទុកការកំណត់។ ចុច បើកសេវា Update ដើម្បីប្រើ។"
+            return "បានរក្សាទុកបញ្ជីសាកល្បងក្នុង Operator។\n" + inventory(home.parent)
         self.run(task)
 
     def operate(self):

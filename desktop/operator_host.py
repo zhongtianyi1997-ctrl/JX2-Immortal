@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from patch import PRIVATE, PROJECT, linked, preview, read_release, source_file
+from patch import PRIVATE, PROJECT, linked, preview, read_config, read_release
 
 DEFAULT = {"port": 18762, "gameServerIPv4": None, "useWindowsRelease": False}
 HOME = PRIVATE / "Operator"
@@ -29,16 +29,6 @@ def server_list(address):
         "0_Server=0,0", "",
     ])
     return {"ok": True, "ini": ini}
-
-
-def read_config(root, name):
-    file = source_file(root, name)
-    if file.stat().st_size > 65536:
-        raise ValueError("Unexpected configuration size.")
-    doc = json.loads(file.read_text(encoding="utf-8-sig"))
-    if not isinstance(doc, dict):
-        raise ValueError("Expected a configuration object.")
-    return doc
 
 
 def write_private(path, doc):
@@ -78,7 +68,9 @@ def configure(home, ip, selected):
 def setup(home=HOME, project=PROJECT):
     """Keep the original launcher intact. Generate local configuration separately."""
     home, project = Path(home), Path(project)
-    if home.resolve() == project.resolve() or home.resolve() == (project / "runtime").resolve():
+    if (home.resolve() in (project.resolve(), (project / "runtime").resolve(),
+                           (project / "JX2-Desktop/Mac/Prefix/drive_c/JX2Immortal/Launcher").resolve())
+            or (home / "jx2game.exe").exists() or (home / "bin/so2game.exe").exists()):
         raise ValueError("Operator configuration must be separate from the launcher.")
     for directory in (home.parent, home):
         directory.mkdir(parents=True, mode=0o700, exist_ok=True)

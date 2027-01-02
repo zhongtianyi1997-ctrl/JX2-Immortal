@@ -10,9 +10,9 @@ import tempfile
 import threading
 import unittest
 
-from audit import audit
+from audit import audit, describe
 from operator_host import DEFAULT, configure, server_list, setup
-from patch import REQUIRED, installation, preview
+from patch import REQUIRED, installation, inventory, preview
 from update import prepare, sync
 
 
@@ -72,6 +72,59 @@ class OperatorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit(self.index, self.client, self.project)
             row[key] = original
+
+    def test_wine_profile_and_local_server_list_are_separate(self):
+        private = self.home.parent
+        launcher = private / "Mac/Prefix/drive_c/JX2Immortal/Launcher"
+        (launcher / "bin").mkdir(parents=True)
+        for name in REQUIRED:
+            (launcher / name).write_bytes(b"fixture")
+        config = launcher / "launcher.json"
+        profile = {"manifestUrl": "https://cdn.jx2return.com/manifest.json",
+                   "clientApiOrigin": "https://api.jx2return.com"}
+        config.write_text(json.dumps(profile), encoding="utf-8-sig")
+        before = config.read_bytes()
+        setup(self.home, self.project)
+        configure(self.home, "192.168.1.7", False)
+        self.assertTrue(setup(self.home, self.project)[1]["ok"])
+        self.assertEqual(inventory(private).count("JX2 Return"), 2)
+        with self.assertRaises(ValueError):
+            setup(launcher, self.project)
+        self.assertFalse((launcher / "settings.json").exists())
+        self.assertEqual(config.read_bytes(), before)
+
+        # A matching update address says nothing about the API or game login.
+        staged = json.loads((self.home / "launcher.json").read_text())
+        config.write_text(json.dumps(dict(profile, manifestUrl=staged["manifestUrl"])))
+        result = inventory(private)
+        self.assertEqual(result.count("JX2 Return"), 1)
+        self.assertEqual(result.count("Operator"), 1)
+        self.assertNotIn("192.168.1.7", result)
+
+    def test_inventory_does_not_disclose_urls_or_assume_missing_values_match(self):
+        self.original.write_text(json.dumps({"clientApiOrigin": "https://secret.example/?key=private"}))
+        result = inventory(self.home.parent)
+        self.assertNotIn("secret.example", result)
+        self.assertNotIn("key=private", result)
+        self.assertNotIn("Operator", result)
+        self.original.write_text("broken")
+        self.assertNotIn("Operator", inventory(self.home.parent))
+        self.assertFalse(self.home.exists())
+
+    def test_changed_server_list_is_explained_and_still_counted(self):
+        name = "bin/data/serverlist_override.pak"
+        path = self.client / name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"changed")
+        self.data["files"] = [record(name, b"default")]
+        self.index.write_text(json.dumps(self.data))
+        result = audit(self.index, self.client, self.project)
+        self.assertEqual(result["client"]["different"], [name])
+        self.assertEqual(result["client"]["matched"], 0)
+        self.assertIn("serverlist_override.pak", describe(result))
+        self.assertEqual(path.read_bytes(), b"changed")
+        path.write_bytes(b"default")
+        self.assertNotIn("serverlist_override.pak", describe(audit(self.index, self.client, self.project)))
 
     def test_operator_can_regenerate_without_touching_original(self):
         original = self.original.read_bytes()
