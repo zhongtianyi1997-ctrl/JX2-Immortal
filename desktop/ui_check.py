@@ -1,6 +1,7 @@
 """Exercise the real Tk event loop, replacing only the native file pickers."""
 import hashlib
 import json
+import secrets
 import tempfile
 import time
 import tkinter as tk
@@ -41,6 +42,22 @@ def smoke(folder):
             finish()
             check.assert_called_once_with()
             assert app.message.get() == "Cloudflare API check"
+        app.account_button.event_generate("<ButtonRelease-1>", x=5, y=5)
+        root.update()
+        panel = app.account_panel
+        assert panel.window.winfo_viewable() and panel.store.root == manager.HOME.parent
+        password = secrets.token_urlsafe(24)
+        with patch.object(panel, "ask", side_effect=["TestLocal", password, password, password]):
+            panel.create_button.invoke()
+            panel.login_button.invoke()
+        assert "Session" in panel.notice.get() and len(panel.rows) == 1
+        with patch.object(manager.messagebox, "askyesno", return_value=True):
+            panel.toggle_button.invoke()
+            assert panel.store.players()[0]["disabled"]
+            panel.toggle_button.invoke()
+            assert not panel.store.players()[0]["disabled"]
+        panel.window.destroy()
+        print("Verified private player creation, service login, logout and account suspension.")
         root.withdraw()
         print("Tk", tk.TkVersion, "window", root.winfo_reqwidth(), root.winfo_reqheight(), flush=True)
         archive = folder / "launcher.zip"

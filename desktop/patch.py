@@ -141,7 +141,8 @@ def release_path(value):
         if (name.startswith((".", " ")) or name.endswith((".", " ")) or
                 not re.fullmatch(r'[\w() +.,@-]+', name) or
                 re.fullmatch(r'(con|nul|prn|aux|com[1-9]|lpt[1-9])(\..*)?', name, re.I) or
-                name.casefold() in {"gameserver", "server", "backups", "userdata", "logs", "runtimeconfig.env"} or
+                name.casefold() in {"gameserver", "server", "accounts", "backups", "userdata", "logs", "runtimeconfig.env"} or
+                name.lower().endswith((".sqlite-journal", ".sqlite-wal", ".sqlite-shm")) or
                 name.lower().endswith((".env", ".pem", ".pfx", ".key", ".sql", ".db", ".sqlite", ".log"))):
             raise ValueError("Release contains an unsafe or private path.")
     return value

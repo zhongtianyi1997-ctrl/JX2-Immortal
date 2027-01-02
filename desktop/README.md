@@ -1,6 +1,27 @@
 # JX2 Immortal · ឧបករណ៍តេស្ត Desktop
 
-ឧបករណ៍នេះសម្រាប់ពិនិត្យកញ្ចប់ Client និងសាកល្បងផ្នែក Update នៅលើម៉ាស៊ីនខ្លួនឯង។ វាមិនបើក EXE មិនភ្ជាប់ CDN ភាគីទីបី ហើយមិនផ្ញើឯកសារទៅ GitHub។ វាមិនមាន Game Server, login, JP ឬកម្មវិធីហ្គេមទេ។ Website នៅដាច់ពីការតេស្តនេះ។
+ឧបករណ៍នេះសម្រាប់ពិនិត្យកញ្ចប់ Client សាកល្បង Update និងគ្រប់គ្រងគណនីឯកជននៅលើម៉ាស៊ីនខ្លួនឯង។ វាមិនបើក EXE មិនភ្ជាប់ CDN ភាគីទីបី ហើយមិនផ្ញើឯកសារទៅ GitHub។ គណនីក្នុងម៉ាស៊ីននេះមិនទាន់អាចប្រើចូលលេង JX2 បានទេ។
+
+## គណនីឯកជន
+
+បើក **Manage-Desktop.command** លើ Mac ឬ **Manage-Desktop.cmd** លើ Windows ហើយចុច **គណនីឯកជន**។ ផ្នែកនេះប្រើសិទ្ធិរបស់អ្នកដែលកំពុងចូលប្រើកុំព្យូទ័រ។ ប្រើវាតែលើគណនីកុំព្យូទ័ររបស់ម្ចាស់ Server ដែលអ្នកទុកចិត្ត។
+
+1. ចុច **បង្កើតគណនី**។ ជ្រើស Game ID ថ្មី ៣–២០ តួ។ ចាប់ផ្ដើមដោយអក្សរឡាតាំង ហើយអាចប្រើអក្សរ លេខ និងសញ្ញា `_`។ ប្រើពាក្យសម្ងាត់ថ្មី ១២–១២៨ តួ។ កុំប្រើពាក្យសម្ងាត់របស់ JX2 Return។
+2. ជ្រើសឈ្មោះក្នុង **Players** ហើយចុច **សាក Login**។ សេវាឯកជនផ្ទៀងផ្ទាត់គណនី បង្កើត Session ពិនិត្យវា រួចបញ្ចប់ភ្លាម។ ការសាកខុស ៥ ដងជាប់គ្នាផ្អាកការចូលគណនីនោះ ៦០ វិនាទី។
+3. ប៊ូតុង **ផ្អាក / បើក** ប្ដូរសិទ្ធិចូល។ ការផ្អាក ការបើក ការប្ដូរពាក្យសម្ងាត់ និង **បញ្ចប់ Session** លុបសិទ្ធិចូលចាស់ទាំងអស់របស់គណនីដែលបានជ្រើស។ **History** បង្ហាញសកម្មភាពថ្មីបំផុត ១០០។
+4. បិទផ្ទាំងហើយបើកវិញ ដើម្បីពិនិត្យថាគណនីបានរក្សាទុក។ ឯកសារ `JX2-Desktop/Accounts/players.sqlite` នៅក្នុងថតគម្រោងនេះ។ កុំចែកចាយថត Accounts។ ការពន្លាកម្មវិធីនៅទីតាំងផ្សេងប្រើឃ្លាំងគណនីដាច់ដោយឡែក។
+
+### Account service
+
+The local owner interface has administrative access. The Python child process accepts only `login`, `validate` and `logout` over private standard input and output pipes. It starts on demand and opens no network port. A trusted adapter can start `accounts.py --pipe` with the working directory set to its protected JX2-Desktop folder. Send one JSON object per line with a maximum of 4096 bytes including the newline. Keep passwords and session tokens out of command arguments and logs.
+
+| Operation | Input fields besides op | Successful response besides ok |
+| --- | --- | --- |
+| login | name, password | id, name, token, expires |
+| validate | token | id, name, expires |
+| logout | token | None |
+
+Session expiry uses Unix seconds and lasts 30 minutes. Failed requests return `{"ok":false}`. The service stores salted scrypt verifiers and session token digests. It does not process JP or link to the public Worker, Web Edition, or the original game's network protocol. Do not expose the private interface as a public login endpoint.
 
 ## បើកហ្គេមលើ Mac Intel
 

@@ -3,11 +3,13 @@ import contextlib
 import os
 from pathlib import Path
 import queue
+import sqlite3
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
 from audit import audit, describe
+from account_panel import AccountPanel
 import cloud_status
 from operator_host import configure, local_service, setup
 from patch import PRIVATE, inspect, installation, inventory, preview, read_config, read_release
@@ -50,6 +52,7 @@ class Manager:
         self.busy = False
         self.server = None
         self.operator = False
+        self.account_panel = None
         self.buttons = []
         self.platform = tk.StringVar(root, "windows")
         self.message = tk.StringVar(root, "ជ្រើសរើស ZIP ឬថតដំឡើង ដើម្បីពិនិត្យឯកសារលើម៉ាស៊ីន។")
@@ -93,6 +96,7 @@ class Manager:
         title.pack(fill="x",pady=(2,3))
         label(title,"គ្រប់គ្រងកញ្ចប់ហ្គេម",23).pack(side="left",fill="x",expand=True)
         self.cloud = button(title,"ពិនិត្យ Cloudflare API",lambda: self.run(cloud_status.summary))
+        self.account_button = button(title,"គណនីឯកជន",self.accounts)
         label(body,"សម្រាប់ពិនិត្យ និងសាកល្បង Update ក្នុងម៉ាស៊ីន។ កម្មវិធីនេះមិនបើកហ្គេម ឬ Game Server ទេ។",
               13,DIM,wraplength=690).pack(fill="x",pady=(0,8))
         row = line()
@@ -162,6 +166,17 @@ class Manager:
 
     def original(self):
         self.run(lambda: inventory(HOME.parent))
+
+    def accounts(self):
+        panel = self.account_panel
+        if panel and panel.window.winfo_exists():
+            panel.window.deiconify()
+            panel.window.lift()
+            return
+        try:
+            self.account_panel = AccountPanel(self.root, HOME.parent)
+        except (OSError, ValueError, sqlite3.Error):
+            self.message.set("មិនអាចបើកទិន្នន័យគណនីឯកជនក្នុង JX2-Desktop/Accounts បានទេ។")
 
     def compare(self):
         base = HOME.parent

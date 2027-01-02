@@ -1,0 +1,224 @@
+"""Owner-managed identities. Private JSON lines over inherited pipes, no HTTP or game protocol."""
+from contextlib import closing, contextmanager
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import stat
+import sys
+import time
+
+DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "JX2-Desktop"
+TTL = 30 * 60
+
+
+def _safe(path, folder=False):
+    s = path.lstat()
+    if stat.S_ISLNK(s.st_mode) or getattr(s, 'st_file_attributes', 0) & 0x400:
+        raise ValueError("link")
+    if folder:
+        if not stat.S_ISDIR(s.st_mode):
+            raise ValueError("directory")
+    elif not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
+        raise ValueError("file")
+    if os.name == 'posix' and (s.st_uid != os.getuid() or s.st_mode & 0o077):
+        raise ValueError("permissions")
+
+
+def _password(value, salt):
+    if not isinstance(value, str) or not 12 <= len(value) <= 128 or '\0' in value:
+        raise ValueError("password")
+    return hashlib.scrypt(value.encode(), salt=salt, n=131072, r=8, p=1,
+                          maxmem=160 * 1024 * 1024, dklen=32)
+
+
+def _name(value):
+    if not isinstance(value, str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]{2,19}', value):
+        raise ValueError("name")
+    return value
+
+
+def _token_hash(value):
+    if not isinstance(value, str) or not re.fullmatch('[a-f0-9]{64}', value):
+        raise ValueError("token")
+    return hashlib.sha256(value.encode('ascii')).digest()
+
+
+class Accounts:
+    def __init__(self, root=DEFAULT_ROOT):
+        self.root = Path(root)
+        self.root.mkdir(mode=0o700, exist_ok=True)
+        # The application directory may be shared, but its identity store must be private.
+        r = self.root.lstat()
+        if not stat.S_ISDIR(r.st_mode) or getattr(r, 'st_file_attributes', 0) & 0x400:
+            raise ValueError("directory")
+        home = self.root / 'Accounts'
+        home.mkdir(mode=0o700, exist_ok=True)
+        _safe(home, True)
+        self.path = home / 'players.sqlite'
+        try:
+            os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            pass
+        _safe(self.path)
+        with closing(self._connect()) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS players(
+                  id TEXT PRIMARY KEY NOT NULL, name TEXT UNIQUE NOT NULL COLLATE NOCASE,
+                  salt BLOB NOT NULL, verifier BLOB NOT NULL, disabled INTEGER NOT NULL DEFAULT 0,
+                  failures INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0,
+                  created INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessions(
+                  digest BLOB PRIMARY KEY NOT NULL, player TEXT NOT NULL REFERENCES players(id),
+                  expires INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS by_player ON sessions(player);
+                CREATE TABLE IF NOT EXISTS events(
+                  seq INTEGER PRIMARY KEY, player TEXT NOT NULL REFERENCES players(id),
+                  action TEXT NOT NULL, occurred INTEGER NOT NULL
+                );
+            """)
+
+    def _connect(self):
+        _safe(self.path.parent, True)
+        _safe(self.path)
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute('PRAGMA trusted_schema=OFF')
+        return db
+
+    @contextmanager
+    def _transaction(self):
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            yield db
+
+    @staticmethod
+    def _event(db, player, action):
+        db.execute('INSERT INTO events(player,action,occurred) VALUES(?,?,?)',
+                   (player, action, int(time.time())))
+
+    def players(self):
+        with closing(self._connect()) as db:
+            return [dict(row) for row in db.execute(
+                'SELECT id,name,disabled,created FROM players ORDER BY name')]
+
+    def history(self):
+        with closing(self._connect()) as db:
+            return [dict(r) for r in db.execute("""
+                SELECT name,action,occurred FROM events JOIN players ON players.id=events.player
+                ORDER BY seq DESC LIMIT 100
+            """)]
+
+    def create(self, name, password):
+        _name(name)
+        salt = secrets.token_bytes(16)
+        verifier = _password(password, salt)
+        player = secrets.token_hex(16)
+        with self._transaction() as db:
+            if db.execute('SELECT id FROM players WHERE name=?', (name,)).fetchone():
+                raise ValueError("duplicate")
+            db.execute('INSERT INTO players(id,name,salt,verifier,created) VALUES(?,?,?,?,?)',
+                       (player, name, salt, verifier, int(time.time())))
+            self._event(db, player, 'created')
+        return player
+
+    def manage(self, player, action, password=None):
+        if action not in ('disable', 'enable', 'reset', 'revoke'):
+            raise ValueError('action')
+        if action == 'reset':
+            salt = secrets.token_bytes(16)
+            verifier = _password(password, salt)
+        with self._transaction() as db:
+            if not db.execute('SELECT 1 FROM players WHERE id=?', (player,)).fetchone():
+                raise ValueError('player')
+            if action == 'reset':
+                db.execute('UPDATE players SET salt=?,verifier=?,failures=0,retry_at=0 WHERE id=?',
+                           (salt, verifier, player))
+            if action in ('disable', 'enable'):
+                db.execute('UPDATE players SET disabled=?,failures=0,retry_at=0 WHERE id=?',
+                           (int(action == 'disable'), player))
+            db.execute('DELETE FROM sessions WHERE player=?', (player,))
+            self._event(db, player, action)
+
+    def login(self, name, password):
+        _name(name)
+        with closing(self._connect()) as db:
+            previous = db.execute('SELECT * FROM players WHERE name=?', (name,)).fetchone()
+        if previous and previous['retry_at'] > int(time.time()):
+            return None
+        proof = _password(password, previous['salt'] if previous else secrets.token_bytes(16))
+        if not previous:
+            return None
+        with self._transaction() as db:
+            # Check again after scrypt in case the owner revoked access or reset a password.
+            p = db.execute('SELECT * FROM players WHERE id=?', (previous['id'],)).fetchone()
+            now = int(time.time())
+            if not p or p['disabled'] or p['retry_at'] > now or p['salt'] != previous['salt']:
+                return None
+            if not hmac.compare_digest(proof, p['verifier']):
+                n = p['failures'] + 1
+                db.execute('UPDATE players SET failures=?,retry_at=? WHERE id=?',
+                           (0 if n >= 5 else n, now + 60 if n >= 5 else 0, p['id']))
+                if n >= 5:
+                    self._event(db, p['id'], 'throttled')
+                return None
+            db.execute('UPDATE players SET failures=0,retry_at=0 WHERE id=?', (p['id'],))
+            db.execute('DELETE FROM sessions WHERE expires<=?', (now,))
+            token = secrets.token_hex(32)
+            db.execute('INSERT INTO sessions VALUES(?,?,?)', (_token_hash(token), p['id'], now + TTL))
+            self._event(db, p['id'], 'login')
+            return dict(id=p['id'], name=p['name'], token=token, expires=now+TTL)
+
+    def validate(self, token):
+        with closing(self._connect()) as db:
+            row = db.execute("""
+                SELECT id,name,expires FROM sessions JOIN players ON players.id=sessions.player
+                WHERE digest=? AND expires>? AND disabled=0
+            """, (_token_hash(token), int(time.time()))).fetchone()
+            return dict(row) if row else None
+
+    def logout(self, token):
+        with self._transaction() as db:
+            db.execute('DELETE FROM sessions WHERE digest=?', (_token_hash(token),))
+
+
+def request(store, data):
+    if not isinstance(data, dict):
+        return {'ok':False}
+    op = data.get('op')
+    if op == 'login' and set(data) == {'op','name','password'}:
+        result = store.login(data['name'], data['password'])
+    elif op == 'validate' and set(data) == {'op','token'}:
+        result = store.validate(data['token'])
+    elif op == 'logout' and set(data) == {'op','token'}:
+        store.logout(data['token'])
+        return {'ok':True}
+    else:
+        return {'ok':False}
+    return {'ok':True, **result} if result else {'ok':False}
+
+
+def serve(store, reader, writer):
+    while line := reader.readline(4097):
+        if len(line) > 4096 or not line.endswith(b'\n'):
+            return
+        try:
+            reply = request(store, json.loads(line))
+        except (ValueError, RecursionError, OSError, sqlite3.Error):
+            reply = {'ok':False}
+        writer.write(json.dumps(reply).encode('ascii') + b'\n')
+        writer.flush()
+
+
+if __name__ == '__main__':
+    if sys.stdin.isatty() or sys.stdout.isatty() or len(sys.argv) != 2 or sys.argv[1] != '--pipe':
+        sys.exit('Use Desktop Manager or a trusted local adapter with private input and output pipes.')
+    os.umask(0o077)
+    serve(Accounts(Path.cwd()), sys.stdin.buffer, sys.stdout.buffer)
