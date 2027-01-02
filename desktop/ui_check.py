@@ -32,6 +32,11 @@ def smoke(folder):
         finish()
         assert "Game Server" in app.message.get()
         assert "launcher.json" in app.message.get()
+        with patch.object(manager.cloud_status, "summary", return_value="Cloudflare API check") as check:
+            app.cloud.event_generate("<ButtonRelease-1>")
+            finish()
+            check.assert_called_once_with()
+            assert app.message.get() == "Cloudflare API check"
         print("Tk", tk.TkVersion, "window", root.winfo_reqwidth(), root.winfo_reqheight(), flush=True)
         archive = folder / "launcher.zip"
         with zipfile.ZipFile(archive, "w") as z:

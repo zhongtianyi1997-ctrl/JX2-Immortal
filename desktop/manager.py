@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
 from audit import audit, describe
+import cloud_status
 from operator_host import configure, local_service, setup
 from patch import PRIVATE, inspect, installation, inventory, preview, read_config, read_release
 from update import prepare, rollback, state, sync
@@ -88,7 +89,10 @@ class Manager:
             return row
 
         label(body,"JX2 IMMORTAL     /     DESKTOP MANAGER",12,GOLD).pack(fill="x")
-        label(body,"គ្រប់គ្រងកញ្ចប់ហ្គេម",23).pack(fill="x",pady=(2,3))
+        title = tk.Frame(body,bg=BG)
+        title.pack(fill="x",pady=(2,3))
+        label(title,"គ្រប់គ្រងកញ្ចប់ហ្គេម",23).pack(side="left",fill="x",expand=True)
+        self.cloud = button(title,"ពិនិត្យ Cloudflare API",lambda: self.run(cloud_status.summary))
         label(body,"សម្រាប់ពិនិត្យ និងសាកល្បង Update ក្នុងម៉ាស៊ីន។ កម្មវិធីនេះមិនបើកហ្គេម ឬ Game Server ទេ។",
               13,DIM,wraplength=690).pack(fill="x",pady=(0,8))
         row = line()
