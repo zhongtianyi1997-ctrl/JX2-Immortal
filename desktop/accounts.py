@@ -15,6 +15,8 @@ import unicodedata
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "JX2-Desktop"
 TTL = 30 * 60
+TICKET_TTL = 30
+LEASE_TTL = 90
 
 
 def _safe(path, folder=False):
@@ -103,6 +105,11 @@ class Accounts:
                   session BLOB PRIMARY KEY NOT NULL REFERENCES sessions(digest) ON DELETE CASCADE,
                   character TEXT UNIQUE NOT NULL REFERENCES characters(id)
                 );
+                CREATE TABLE IF NOT EXISTS game_access(
+                  session BLOB PRIMARY KEY NOT NULL REFERENCES selected(session) ON DELETE CASCADE,
+                  digest BLOB UNIQUE NOT NULL, active INTEGER NOT NULL, expires INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS access_expiry ON game_access(expires);
             """)
 
     def _connect(self):
@@ -249,9 +256,9 @@ class Accounts:
             return None
         digest = _token_hash(token)
         with self._transaction() as db:
-            db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
+            self._expire_game(db, int(time.time()))
             owner = self._identity(db, digest)
-            if not owner:
+            if not owner or db.execute('SELECT 1 FROM game_access WHERE session=?', (digest,)).fetchone():
                 return None
             row = db.execute("""
                 SELECT id AS character,display,revision FROM characters
@@ -266,7 +273,66 @@ class Accounts:
             self._event(db, owner['id'], 'character-selected')
             return dict(row)
 
-    def checkpoint(self, token, character, *, revision=None, snapshot=None):
+    @staticmethod
+    def _expire_game(db, now):
+        # A disconnected host cannot keep a character locked indefinitely.
+        db.execute('DELETE FROM sessions WHERE expires<=?', (now,))
+        db.execute('DELETE FROM selected WHERE session IN (SELECT session FROM game_access WHERE expires<=?)',
+                   (now,))
+
+    def ticket(self, token, character):
+        session = _token_hash(token)
+        with self._transaction() as db:
+            now = int(time.time())
+            self._expire_game(db, now)
+            owner = self._identity(db, session)
+            row = db.execute('SELECT character FROM selected WHERE session=?', (session,)).fetchone()
+            if not owner or not row or row['character'] != character:
+                return None
+            ticket = secrets.token_hex(32)
+            expires = min(now + TICKET_TTL, owner['expires'])
+            result = db.execute("""INSERT INTO game_access(session,digest,active,expires)
+                                   VALUES(?,?,0,?) ON CONFLICT(session) DO NOTHING""",
+                                (session, _token_hash(ticket), expires))
+            return dict(ticket=ticket, expires=expires) if result.rowcount else None
+
+    @staticmethod
+    def _game_identity(db, digest, active, now):
+        return db.execute("""
+            SELECT g.session,s.player,s.expires,c.id AS character,c.display,c.revision
+            FROM game_access g JOIN selected sel ON sel.session=g.session
+            JOIN sessions s ON s.digest=g.session JOIN players p ON p.id=s.player
+            JOIN characters c ON c.id=sel.character AND c.player=s.player
+            WHERE g.digest=? AND g.active=? AND g.expires>? AND s.expires>? AND p.disabled=0
+        """, (digest, active, now, now)).fetchone()
+
+    def game_session(self, operation, secret):
+        """Atomically exchange a single-use ticket or renew/end the resulting lease."""
+        if operation not in ('enter', 'heartbeat', 'leave'):
+            return None
+        digest = _token_hash(secret)
+        with self._transaction() as db:
+            now = int(time.time())
+            self._expire_game(db, now)
+            row = self._game_identity(db, digest, int(operation != 'enter'), now)
+            if not row:
+                return None
+            if operation == 'leave':
+                db.execute('DELETE FROM sessions WHERE digest=?', (row['session'],))
+                self._event(db, row['player'], 'session-ended')
+                return {}
+            expires = min(row['expires'], now + LEASE_TTL)
+            result = dict(character=row['character'], display=row['display'],
+                          revision=row['revision'], expires=expires)
+            if operation == 'enter':
+                result['lease'] = secrets.token_hex(32)
+                digest = _token_hash(result['lease'])
+                self._event(db, row['player'], 'session-started')
+            db.execute('UPDATE game_access SET digest=?,active=1,expires=? WHERE session=?',
+                       (digest, expires, row['session']))
+            return result
+
+    def checkpoint(self, token, character, *, revision=None, snapshot=None, game_lease=False):
         """Trusted world process only. No client request accepts a snapshot or revision."""
         if not isinstance(character, str):
             return None
@@ -275,6 +341,14 @@ class Accounts:
             raise ValueError('checkpoint')
         digest = _token_hash(token)
         with self._transaction() as db:
+            self._expire_game(db, int(time.time()))
+            if game_lease:
+                access = self._game_identity(db, digest, 1, int(time.time()))
+                if not access or access['character'] != character:
+                    return None
+                digest = access['session']
+            elif db.execute('SELECT 1 FROM game_access WHERE session=?', (digest,)).fetchone():
+                return None
             owner = self._identity(db, digest)
             if not owner:
                 return None
@@ -309,6 +383,8 @@ def request(store, data):
         result = store.roster(data['token'], data.get('after', ''))
     elif op == 'character.select' and set(data) == {'op','token','character'}:
         result = store.select_character(data['token'], data['character'])
+    elif op == 'session.ticket' and set(data) == {'op','token','character'}:
+        result = store.ticket(data['token'], data['character'])
     elif op == 'logout' and set(data) == {'op','token'}:
         store.logout(data['token'])
         return {'ok':True}

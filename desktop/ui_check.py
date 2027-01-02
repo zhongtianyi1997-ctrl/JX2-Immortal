@@ -69,14 +69,28 @@ def smoke(folder):
         with patch.object(panel, "ask", return_value=password):
             panel.login_button.invoke()
         assert "តារា" in panel.notice.get() and "Session" in panel.notice.get()
+        panel.host_button.invoke()
+        assert panel.host.server and "127.0.0.1" in panel.status.get()
+        with patch.object(panel, "ask", return_value=password):
+            panel.login_button.invoke()
+            assert panel.active and panel.active["character"] == character
+            old_lease = panel.active["lease"]
+            panel.leave_button.invoke()
+            assert not panel.active and not panel.host.call("session", op="heartbeat", lease=old_lease)["ok"]
+            panel.characters.selection_set(character)
+            panel.login_button.invoke()
+            assert panel.active
         panel.tabs.select(0)
         root.update()
         print("Verified private character creation, restart, authenticated selection and logout.")
         with patch.object(manager.messagebox, "askyesno", return_value=True):
             panel.toggle_button.invoke()
             assert panel.store.players()[0]["disabled"]
+            assert not panel.active and panel.timer is None
             panel.toggle_button.invoke()
             assert not panel.store.players()[0]["disabled"]
+        panel.host_button.invoke()
+        assert not panel.host.server
         panel.window.destroy()
         print("Verified private player creation, service login, logout and account suspension.")
         root.withdraw()

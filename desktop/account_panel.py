@@ -1,4 +1,6 @@
 """Local operator controls. No game credentials, browser, or external requests."""
+import contextlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,12 +12,14 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 from accounts import Accounts, character_name
+from private_host import PrivateHost, login_character
 
 ACTIONS = {
     'created':'បង្កើតគណនី', 'login':'ចូលប្រើ', 'reset':'ប្ដូរពាក្យសម្ងាត់',
     'revoke':'ដកសិទ្ធិចូល', 'enable':'បើកគណនី', 'disable':'ផ្អាកគណនី',
     'throttled':'ផ្អាកការសាកចូល ៦០ វិនាទី',
-    'character-created':'បង្កើតតួអង្គ', 'character-selected':'ជ្រើសតួអង្គ'
+    'character-created':'បង្កើតតួអង្គ', 'character-selected':'ជ្រើសតួអង្គ',
+    'session-started':'បើកវគ្គឯកជន', 'session-ended':'បញ្ចប់វគ្គឯកជន'
 }
 
 
@@ -62,11 +66,15 @@ def test_login(root, name, password, *, display=None, character=None):
 class AccountPanel:
     def __init__(self, parent, private):
         self.store = Accounts(private)
+        self.host = PrivateHost(self.store)
+        self.active = None
+        self.timer = None
         window = self.window = tk.Toplevel(parent)
+        window.bind("<Destroy>", self.destroy)
         window.title("JX2 Immortal   •   គណនីឯកជន")
         window.transient(parent)
-        window.minsize(780,480)
-        window.geometry("880x560")
+        window.minsize(810,560)
+        window.geometry("920x630")
         window.configure(bg="#0b2024")
         body = tk.Frame(window, bg="#0b2024", padx=22, pady=18)
         body.pack(fill="both", expand=True)
@@ -81,6 +89,14 @@ class AccountPanel:
         label("JX2 IMMORTAL    /    គណនី និងតួអង្គក្នុងម៉ាស៊ីន", "#ebc993",16)
         label("គណនីទាំងនេះមិនទាន់ចូលលេង JX2 បានទេ។ ប្រើពាក្យសម្ងាត់ថ្មី ហើយកុំបញ្ចូលព័ត៌មានគណនី JX2 Return។",
               "#faf5e7")
+        bar = tk.Frame(body, bg=body["bg"])
+        bar.pack(fill="x", pady=(5, 0))
+        self.host_button = tk.Button(bar, text="បើក Login Server", font=self.font, command=self.toggle_host)
+        self.host_button.pack(side="left")
+        self.leave_button = tk.Button(bar, text="ចេញពីវគ្គ", font=self.font, command=self.leave, state="disabled")
+        self.leave_button.pack(side="left", padx=6)
+        self.status = tk.StringVar(window, "Login Server ក្នុងម៉ាស៊ីន   ·   បិទ")
+        tk.Label(bar, textvariable=self.status, bg=body["bg"], fg="#ebc993", font=self.font).pack(side="left")
         tools = tk.Frame(body,bg=body["bg"])
         tools.pack(fill="x",pady=(8,10))
 
@@ -121,9 +137,68 @@ class AccountPanel:
         label("", "#ebc993", variable=self.notice)
         self.refresh()
 
-    def tab_changed(self, event):
+    def destroy(self, event):
+        if event.widget == self.window:
+            self.disconnect()
+            self.host.close()
+
+    def disconnect(self):
+        if self.timer is not None:
+            self.window.after_cancel(self.timer)
+            self.timer = None
+        if self.active:
+            with contextlib.suppress(OSError, ValueError, http.client.HTTPException):
+                self.host.call("session", op="leave", lease=self.active["lease"])
+            self.active = None
+
+    def leave(self):
+        self.disconnect()
+        self.show_host()
+        self.refresh()
+        self.notice.set("បានបញ្ចប់វគ្គឯកជន។")
+
+    def show_host(self):
+        server = self.host.server
+        self.host_button.configure(text="បិទ Login Server" if server else "បើក Login Server")
+        self.leave_button.configure(state="normal" if self.active else "disabled")
+        state = f"127.0.0.1:{server.server_port}" if server else "បិទ"
+        if self.active:
+            state += "   ·   " + self.active["display"]
+        self.status.set("Login Server   ·   " + state)
+        self.tab_changed()
+
+    def toggle_host(self):
+        if self.host.server:
+            self.disconnect()
+            self.host.close()
+            self.notice.set("បានបិទសេវា Login និងវគ្គឯកជន។")
+        else:
+            try:
+                self.host.start()
+            except OSError:
+                self.notice.set("មិនអាចបើកសេវា Login ក្នុងម៉ាស៊ីនបានទេ។")
+                return
+            self.notice.set("ជ្រើសតួអង្គក្នុង Characters ដើម្បីបើកវគ្គ។ សេវានេះមិនទាន់ភ្ជាប់ផែនទី JX2 ទេ។")
+        self.show_host()
+
+    def heartbeat(self):
+        self.timer = None
+        if self.active:
+            try:
+                ack = self.host.call("session", op="heartbeat", lease=self.active["lease"])
+                if ack["ok"] and ack["character"] == self.active["character"]:
+                    self.timer = self.window.after(30000, self.heartbeat)
+                    return
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+            self.disconnect()
+            self.show_host()
+            self.notice.set("វគ្គបានផុតកំណត់ ឬបាត់ការតភ្ជាប់។")
+
+    def tab_changed(self, event=None):
         index = self.tabs.index("current")
-        self.login_button.configure(text="សាកជ្រើសតួអង្គ" if index==1 else "សាក Login",
+        choose = "បើកវគ្គឯកជន" if self.host.server else "សាកជ្រើសតួអង្គ"
+        self.login_button.configure(text=choose if index==1 else "សាក Login",
                                     state="disabled" if index==2 else "normal")
         self.character_button.configure(state="normal" if index==0 else "disabled")
 
@@ -166,7 +241,7 @@ class AccountPanel:
                 self.notice.set("មិនអាចបង្កើតតួអង្គបានទេ។ សូមពិនិត្យថាឈ្មោះនេះមានអ្នកប្រើរួចឬនៅ។")
             if str(exc)=="character-select":
                 self.notice.set("មិនអាចជ្រើសតួអង្គបានទេ។ វាអាចកំពុងប្រើនៅក្នុង Session ផ្សេង។")
-        except (OSError, sqlite3.Error, subprocess.SubprocessError):
+        except (OSError, sqlite3.Error, subprocess.SubprocessError, http.client.HTTPException):
             self.notice.set("មិនអាចភ្ជាប់សេវាគណនីក្នុងម៉ាស៊ីនបានទេ។")
 
     def perform(self,action):
@@ -178,6 +253,9 @@ class AccountPanel:
                 return
             name=name.strip()
         elif action=="login" and self.tabs.index("current")==1:
+            if self.active:
+                self.notice.set("សូមចេញពីវគ្គបច្ចុប្បន្នមុនជ្រើសតួអង្គម្ដងទៀត។")
+                return
             choice=self.characters.selection()
             if not choice:
                 self.notice.set("ជ្រើសតួអង្គមួយក្នុង Characters ដើម្បីសាកល្បង។")
@@ -205,7 +283,18 @@ class AccountPanel:
             if pwd is None:
                 return
             if action=="login":
-                ok=test_login(self.store.root,name,pwd,display=display,character=character)
+                if self.host.server:
+                    reply=login_character(self.host.call,name,pwd,display=display,character=character)
+                    ok=reply.get("character", True) if reply and reply["ok"] else False
+                    if ok and character:
+                        self.active=reply
+                        self.show_host()
+                        self.timer=self.window.after(30000,self.heartbeat)
+                        self.refresh(key,character)
+                        self.notice.set("Login និងការផ្ទេរសិទ្ធិចូលវគ្គបានជោគជ័យ។ មិនទាន់ចូលផែនទី JX2 ទេ។")
+                        return
+                else:
+                    ok=test_login(self.store.root,name,pwd,display=display,character=character)
                 self.refresh(key,ok if isinstance(ok,str) else character)
                 if isinstance(ok,str):
                     action_label = "បានបង្កើត" if display else "បានជ្រើស"
@@ -228,6 +317,9 @@ class AccountPanel:
                                        parent=self.window):
                 return
             self.store.manage(key,action,pwd if action=="reset" else None)
+            if self.active and self.roster[self.active["character"]]["player"] == key:
+                self.disconnect()
+                self.show_host()
         self.tabs.select(0)
         self.refresh(key)
         self.notice.set(f"{name}   ·   {ACTIONS[action]} រួចរាល់។")

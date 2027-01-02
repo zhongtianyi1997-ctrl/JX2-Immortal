@@ -19,6 +19,14 @@
 
 ឈ្មោះនិងលេខសម្គាល់នេះសម្រាប់ឃ្លាំងក្នុងម៉ាស៊ីន។ វាមិនបង្កើតតួអង្គក្នុង JX2 Return មិននាំចូលទិន្នន័យចាស់ ហើយមិនទាន់អាចចូលផែនទីបានទេ។
 
+### Login Server និងការផ្ទេរសិទ្ធិចូលវគ្គឯកជន
+
+1. ក្នុង **គណនីឯកជន** ចុច **បើក Login Server**។ អាសយដ្ឋាន 127.0.0.1 និងលេខ Port បង្ហាញតែពេលសេវាបើក។ វាប្រើឃ្លាំងគណនីនិងតួអង្គដដែល។ បើបិទសេវា ប៊ូតុងសាក Login ប្រើវិធីតេស្តតាមកម្មវិធីរងដូចមុន។
+2. ក្នុង **Characters** ជ្រើសតួអង្គ ចុច **បើកវគ្គឯកជន** ហើយបញ្ចូលពាក្យសម្ងាត់នៃគណនីឯកជនថ្មី។ កុំប្រើគណនី ឬពាក្យសម្ងាត់ពី JX2 Return។ រង់ចាំឈ្មោះតួអង្គបង្ហាញជិតលេខ Port។
+3. ចុច **ចេញពីវគ្គ** ដើម្បីបញ្ចប់។ អ្នកគ្រប់គ្រងអាចផ្អាកគណនី ឬបញ្ចប់សិទ្ធិចូលតាម **Players**។ ការបិទផ្ទាំងគណនីបិទសេវាដែលផ្ទាំងនេះបានបើក។
+
+សេវានេះសម្រាប់គ្រប់គ្រង Login និងសិទ្ធិចូលរបស់តួអង្គក្នុងម៉ាស៊ីន។ វាមិនផ្ដល់ផែនទី ការប្រយុទ្ធ ឬការភ្ជាប់ពី Client JX2 Return ទេ។ កុំយកលេខ Port នេះទៅដាក់ជា Game Server IP ឬបើកជាសាធារណៈ។
+
 ### Account service
 
 The local owner interface has administrative access. The Python child process accepts the operations below over private standard input and output pipes. It starts on demand and opens no network port. A trusted adapter can start `accounts.py --pipe` with the working directory set to its protected JX2-Desktop folder. Send one JSON object per line with a maximum of 4096 bytes including the newline. Keep passwords and session tokens out of command arguments and logs.
@@ -30,11 +38,24 @@ The local owner interface has administrative access. The Python child process ac
 | character.create | token, display | character, display |
 | character.list | token, optional after | characters, next |
 | character.select | token, character | character, display, revision |
+| session.ticket | token, character | ticket, expires |
 | logout | token | None |
 
 The service derives ownership from the active session. The list returns at most five entries per page. Pass a non-null `next` value as `after` for the next page. Only one session can select a character at a time. A trusted server process can use `Accounts.checkpoint` to read or save up to 1 MiB of opaque state for the selected character. Saves require the last revision. Stale saves, expired sessions and cross-account access fail. The pipe never accepts or returns snapshots. No official world-state format has been established.
 
 Session expiry uses Unix seconds and lasts 30 minutes. Failed requests return `{"ok":false}`. The service stores salted scrypt verifiers and session token digests. It does not process JP or link to the public Worker, Web Edition, or the original game's network protocol. Do not expose the private interface as a public login endpoint.
+
+### Local server integration
+
+For a separate trusted adapter on the same computer, run `python3 -B desktop/private_host.py` or `py -3 -B desktop/private_host.py` on Windows. The command prints a temporary settings directory inside `Accounts`. Stop it with Ctrl+C. The Desktop Manager runs its own instance with in-memory keys only. Both modes use the same player database. Keep the settings private and use one instance for a given integration.
+
+The command-line instance writes `login.json` and `session.json`. Each contains a separate key, path and port. POST a UTF-8 JSON object of at most 4096 bytes to the literal loopback host 127.0.0.1 using those values. Set `Content-Type: application/json` and `Authorization: Bearer <key>`. There is no public listener, account administration, browser origin, snapshot upload or game data download on either route. Never forward these ports or copy adapter keys into a player client.
+
+* `/v1/login` accepts the account operations above. After selecting an owned character, request `session.ticket`. A ticket is valid once for up to 30 seconds. Pass only the ticket to the session adapter. Keep the login token with the login adapter.
+* `/v1/session` accepts `enter` with the ticket. A successful response includes a lease, character ID, display name, revision and expiration. Use `heartbeat` with that lease every 30 seconds. A dropped connection releases the selection after 90 seconds, subject to the 30-minute login limit. The `leave` operation takes the lease and ends the login. Revocation, suspension and password changes invalidate both stages.
+* The trusted process can use `Accounts.checkpoint(lease, character, game_lease=True)` for the admitted character. Supplying both `revision` and `snapshot` requests a revision-checked save. A login token cannot access a character checkpoint during handoff or an active lease.
+
+This is an operator-owned JSON API. A compatible game-side adapter and world implementation are still needed for the Windows client and its Wine installation.
 
 ## បើកហ្គេមលើ Mac Intel
 
