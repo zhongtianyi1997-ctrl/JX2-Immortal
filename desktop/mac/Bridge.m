@@ -21,10 +21,35 @@ static BOOL launcherReady(void) {
         if (!exists(join(launcher, name))) return NO;
     return YES;
 }
-static BOOL clientFound(void) {
-    for (NSString *name in @[@"bin/so2game.exe", @"bin/jxbi.exe", @"bin/msvcm80.dll", @"bin/data/maps.pak"])
-        if (!exists(join(client, name))) return NO;
-    return YES;
+static NSString *gameFolder(void) {
+    // The supplied updater can normalize gameRoot to its own installation directory.
+    for (NSString *root in @[launcher, client]) {
+        BOOL present = YES;
+        for (NSString *name in @[@"bin/so2game.exe", @"bin/jxbi.exe", @"bin/msvcm80.dll",
+                                  @"bin/data/maps.pak", @"bin/data/image.pak", @"bin/data/update_c.pak"])
+            if (!exists(join(root, name))) { present = NO; break; }
+        if (present) return root;
+    }
+    return nil;
+}
+static BOOL clientFound(void) { return gameFolder() != nil; }
+static NSString *updateState(void) {
+    for (NSString *root in @[launcher, client]) {
+        if (exists(join(root, @".jx2launcher/last-update-error.txt")))
+            return @"Update មានបញ្ហា។ សូមមើលសារនៅក្នុង JX2 Return និងប្រើ Repair បើចាំបាច់។";
+        for (NSString *dir in @[@"bin", @"bin/data"]) {
+            for (NSString *file in [fm contentsOfDirectoryAtPath:join(root, dir) error:NULL]) {
+                if ([file hasSuffix:@".partial"])
+                    return @"Update នៅមិនទាន់ចប់។ សូមមើលភាគរយនៅក្នុង JX2 Return ហើយកុំបើក Launcher ស្ទួន។";
+            }
+        }
+    }
+    NSString *installed = gameFolder();
+    if (installed && exists(join(installed, @".jx2launcher/install-complete")))
+        return @"Update បានចប់។ ចុច បើក Launcher ដើម រួចចុច Play នៅក្នុងផ្ទាំង JX2 Return។";
+    if (installed)
+        return @"រកឃើញឯកសារ Client។ ពេល Update ចប់ ចុច Play នៅក្នុងផ្ទាំង JX2 Return។";
+    return nil;
 }
 static BOOL localPaths(void) {
     for (NSString *location in @[home, prefix, launcher, client, wine])
@@ -120,6 +145,7 @@ static BOOL testWine(NSString **reason) {
 @property(strong) NSButton *test;
 @property BOOL busy;
 @property BOOL checkUI;
+@property(copy) NSString *lastState;
 @end
 
 @implementation Controller
@@ -143,8 +169,17 @@ static BOOL testWine(NSString **reason) {
     if (!runtimeReady()) return @"រកមិនឃើញ Wine ក្នុង JX2-Desktop/Mac/Runtime។";
     if (!launcherReady()) return @"រកមិនឃើញ Launcher ក្នុងថត Windows ឯកជន។";
     if (!localPaths()) return @"សូមពិនិត្យទីតាំងឯកសារ Mac។";
-    return clientFound() ? @"រកឃើញឯកសារ Client។ ចុចបើក Launcher ដើម្បីពិនិត្យកំណែ និងចុច Play។" :
+    return updateState() ?:
         @"មានតែ Launcher។ ការដំឡើង Client ដំបូងត្រូវទាញប្រហែល 3.35 GB ពីសេវាដើម។";
+}
+- (void)refresh:(NSTimer *)timer {
+    if (self.busy) return;
+    NSString *state = self.summary;
+    if (![state isEqualToString:self.lastState]) {
+        self.lastState = state;
+        self.status.stringValue = state;
+    }
+    self.launch.enabled = runtimeReady() && launcherReady() && localPaths();
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,620,396)
@@ -166,6 +201,8 @@ static BOOL testWine(NSString **reason) {
     self.launch = [self button:@"បើក Launcher ដើម" x:365 width:230 action:@selector(play:)];
     self.launch.enabled = runtimeReady() && launcherReady() && localPaths();
     self.test.enabled = runtimeReady();
+    self.lastState = self.status.stringValue;
+    [NSTimer scheduledTimerWithTimeInterval:5 target:self selector:@selector(refresh:) userInfo:nil repeats:YES];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
@@ -205,7 +242,7 @@ static BOOL testWine(NSString **reason) {
                     self.status.stringValue = @"កំពុងបើក Launcher ដើម។ បើ Update បានចប់ សូមចុច Play ក្នុងផ្ទាំងហ្គេម។";
                 });
                 ok = run(@[@"C:\\JX2Immortal\\Launcher\\jx2game.exe"], nil, &reason);
-                result = ok ? @"កម្មវិធីបើក EXE បានបញ្ចប់។ សូមពិនិត្យផ្ទាំង JX2 Return។" : reason;
+                result = ok ? @"បានផ្ញើសំណើបើក Launcher។ សូមរង់ចាំផ្ទាំង JX2 Return ហើយចុច Play ពេលអាចប្រើបាន។" : reason;
                 saveResult(result);
             }
             NSString *message = result;

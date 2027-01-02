@@ -56,8 +56,18 @@ def linked(path):
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
+def installation(private):
+    """Locate the installed files without walking Wine's drive mappings."""
+    mac = private / "Mac/Prefix/drive_c/JX2Immortal"
+    for name in ("Launcher", "Client"):
+        path = mac / name
+        if all((path / f).is_file() for f in REQUIRED):
+            return path, mac / "Launcher"
+    return private / "Client", private.parent
+
+
 def inventory():
-    client = PRIVATE / "Client"
+    client, host = installation(PRIVATE)
     info = inspect(client) if client.is_dir() else inspect_empty()
     server = PRIVATE / "GameServer"
     found = server.is_dir() and any(not f.name.startswith(".") for f in server.iterdir())
@@ -65,6 +75,11 @@ def inventory():
     missing = [] if all((PROJECT / name).is_file() for name in REQUIRED) else info["windowsMissing"]
     windows = "ខ្វះ " + ", ".join(missing) if missing else "មានឯកសារ ៣ ត្រូវផ្ទៀងផ្ទាត់កំណែ"
     mac = "មានកញ្ចប់ត្រូវតេស្ត" if info["macAppLayout"] or info["macInstallerName"] else "មិនឃើញ .app / .dmg / .pkg"
+    if host != PROJECT:
+        complete = (client / ".jx2launcher/install-complete").is_file()
+        mac = "Wine · " + ("Update បានចប់។ ត្រូវតេស្ត Play" if complete else "រកឃើញ Client។ កំពុងរង់ចាំ Update")
+    elif (PROJECT / "JX2 Immortal.app/Contents/MacOS/JX2Mac").is_file():
+        mac = "មានកម្មវិធីបើក EXE តាម Wine"
     status = "មានឯកសារ ត្រូវពិនិត្យភាពត្រូវគ្នា" if found else "មិនមានកញ្ចប់ក្នុង JX2-Desktop/GameServer/"
     return (f"Launcher   {launcher}\nWindows Client   {windows}\nmacOS Client   {mac}\n"
             f"Game Server   {status}\nការពិនិត្យនេះមិនបើក EXE ឬភ្ជាប់ទៅ Server ទេ។")

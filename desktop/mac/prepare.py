@@ -57,7 +57,7 @@ def prepare(source=ROOT, mac=MAC):
         profile = stage / "launcher.json"
         config = json.loads(profile.read_bytes())
         # Deliberately keep the original service and the vendor's normal Play/Update flow.
-        config["gameRoot"] = r"C:\JX2Immortal\Client"
+        config["gameRoot"] = r"C:\JX2Immortal\Launcher"
         profile.write_bytes((json.dumps(config, indent=2) + "\n").replace("\n", "\r\n").encode())
         stage.rename(target)
     return target

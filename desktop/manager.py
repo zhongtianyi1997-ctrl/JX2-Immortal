@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog
 
 from audit import audit, describe
 from operator_host import configure, local_service, read_config, setup
-from patch import PRIVATE, inspect, inventory, preview, read_release
+from patch import PRIVATE, inspect, installation, inventory, preview, read_release
 from update import prepare, rollback, state, sync
 
 HOME = PRIVATE / "Managed"
@@ -164,7 +164,7 @@ class Manager:
         name = filedialog.askopenfilename(parent=self.root, filetypes=[("Update index","*.json")],
                                           initialdir=str(base / "Analysis"))
         if name:
-            self.run(lambda: describe(audit(Path(name), base / "Client", base.parent)))
+            self.run(lambda: describe(audit(Path(name), *installation(base))))
 
     def zip_check(self):
         selected = filedialog.askopenfilename(parent=self.root,filetypes=[("ZIP","*.zip")])

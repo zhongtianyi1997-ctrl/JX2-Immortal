@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from patch import CHUNK, PRIVATE, PROJECT, linked, source_file, validate_files
+from patch import CHUNK, PRIVATE, installation, linked, source_file, validate_files
 
 
 def version(value):
@@ -77,8 +77,9 @@ def describe(result):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("index", type=Path)
-    parser.add_argument("--client", type=Path, default=PRIVATE / "Client")
-    parser.add_argument("--launcher", type=Path, default=PROJECT)
+    client, launcher = installation(PRIVATE)
+    parser.add_argument("--client", type=Path, default=client)
+    parser.add_argument("--launcher", type=Path, default=launcher)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:

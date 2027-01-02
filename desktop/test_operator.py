@@ -12,7 +12,7 @@ import unittest
 
 from audit import audit
 from operator_host import DEFAULT, configure, server_list, setup
-from patch import REQUIRED, preview
+from patch import REQUIRED, installation, preview
 from update import prepare, sync
 
 
@@ -52,6 +52,16 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(result["client"]["parts"], 2)
         self.assertEqual(result["launcher"]["different"], ["launcher.bin"])
         self.assertNotIn("example.invalid", json.dumps(result))
+
+    def test_wine_client_in_launcher_or_separate_folder(self):
+        private = self.home.parent
+        self.assertEqual(installation(private), (self.client, self.project))
+        base = private / "Mac/Prefix/drive_c/JX2Immortal"
+        for folder in (base / "Client", base / "Launcher"):
+            (folder / "bin").mkdir(parents=True)
+            for name in REQUIRED:
+                (folder / name).write_bytes(b"fixture")
+            self.assertEqual(installation(private), (folder, base / "Launcher"))
 
     def test_bad_split_size_and_unsafe_names(self):
         row = self.data["files"][0]
