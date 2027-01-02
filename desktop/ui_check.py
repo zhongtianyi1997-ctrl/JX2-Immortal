@@ -32,11 +32,16 @@ def smoke(folder):
         finish()
         assert "Game Server" in app.message.get()
         assert "launcher.json" in app.message.get()
+        # Tk discards synthetic mouse events for withdrawn widgets.
+        root.deiconify()
+        root.update()
+        assert app.cloud.winfo_viewable(), "Cloudflare status button is hidden"
         with patch.object(manager.cloud_status, "summary", return_value="Cloudflare API check") as check:
-            app.cloud.event_generate("<ButtonRelease-1>")
+            app.cloud.event_generate("<ButtonRelease-1>", x=5, y=5)
             finish()
             check.assert_called_once_with()
             assert app.message.get() == "Cloudflare API check"
+        root.withdraw()
         print("Tk", tk.TkVersion, "window", root.winfo_reqwidth(), root.winfo_reqheight(), flush=True)
         archive = folder / "launcher.zip"
         with zipfile.ZipFile(archive, "w") as z:
