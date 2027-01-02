@@ -11,15 +11,28 @@
 3. ប៊ូតុង **ផ្អាក / បើក** ប្ដូរសិទ្ធិចូល។ ការផ្អាក ការបើក ការប្ដូរពាក្យសម្ងាត់ និង **បញ្ចប់ Session** លុបសិទ្ធិចូលចាស់ទាំងអស់របស់គណនីដែលបានជ្រើស។ **History** បង្ហាញសកម្មភាពថ្មីបំផុត ១០០។
 4. បិទផ្ទាំងហើយបើកវិញ ដើម្បីពិនិត្យថាគណនីបានរក្សាទុក។ ឯកសារ `JX2-Desktop/Accounts/players.sqlite` នៅក្នុងថតគម្រោងនេះ។ កុំចែកចាយថត Accounts។ ការពន្លាកម្មវិធីនៅទីតាំងផ្សេងប្រើឃ្លាំងគណនីដាច់ដោយឡែក។
 
+### តួអង្គក្នុងឃ្លាំងឯកជន
+
+1. ក្នុង **Players** ជ្រើសគណនី ហើយចុច **បង្កើតតួអង្គ**។ ប្រើឈ្មោះថ្មីដែលចាប់ផ្ដើមដោយអក្សរ និងមានប្រវែងរហូតដល់ ២៤ តួ។ អាចប្រើអក្សរខ្មែរ។ បញ្ចូលតែពាក្យសម្ងាត់នៃគណនីឯកជនដែលអ្នកបានបង្កើត។
+2. បិទផ្ទាំងគណនី ហើយបើកម្ដងទៀត។ ក្នុង **Characters** ជ្រើសតួអង្គ រួចចុច **សាកជ្រើសតួអង្គ**។ សេវានឹងផ្ទៀងផ្ទាត់ការចូល និងម្ចាស់តួអង្គ រួចបិទ Session សាកល្បង។
+3. ម្ចាស់កុំព្យូទ័រអាចមើលបញ្ជីទាំងមូល។ គណនីដែលចូលតាមសេវាឯកជនអាចមើល និងជ្រើសបានតែតួអង្គរបស់ខ្លួន។ ការផ្អាកគណនីបិទសិទ្ធិចូល ដោយរក្សាតួអង្គទុក។
+
+ឈ្មោះនិងលេខសម្គាល់នេះសម្រាប់ឃ្លាំងក្នុងម៉ាស៊ីន។ វាមិនបង្កើតតួអង្គក្នុង JX2 Return មិននាំចូលទិន្នន័យចាស់ ហើយមិនទាន់អាចចូលផែនទីបានទេ។
+
 ### Account service
 
-The local owner interface has administrative access. The Python child process accepts only `login`, `validate` and `logout` over private standard input and output pipes. It starts on demand and opens no network port. A trusted adapter can start `accounts.py --pipe` with the working directory set to its protected JX2-Desktop folder. Send one JSON object per line with a maximum of 4096 bytes including the newline. Keep passwords and session tokens out of command arguments and logs.
+The local owner interface has administrative access. The Python child process accepts the operations below over private standard input and output pipes. It starts on demand and opens no network port. A trusted adapter can start `accounts.py --pipe` with the working directory set to its protected JX2-Desktop folder. Send one JSON object per line with a maximum of 4096 bytes including the newline. Keep passwords and session tokens out of command arguments and logs.
 
 | Operation | Input fields besides op | Successful response besides ok |
 | --- | --- | --- |
 | login | name, password | id, name, token, expires |
 | validate | token | id, name, expires |
+| character.create | token, display | character, display |
+| character.list | token, optional after | characters, next |
+| character.select | token, character | character, display, revision |
 | logout | token | None |
+
+The service derives ownership from the active session. The list returns at most five entries per page. Pass a non-null `next` value as `after` for the next page. Only one session can select a character at a time. A trusted server process can use `Accounts.checkpoint` to read or save up to 1 MiB of opaque state for the selected character. Saves require the last revision. Stale saves, expired sessions and cross-account access fail. The pipe never accepts or returns snapshots. No official world-state format has been established.
 
 Session expiry uses Unix seconds and lasts 30 minutes. Failed requests return `{"ok":false}`. The service stores salted scrypt verifiers and session token digests. It does not process JP or link to the public Worker, Web Edition, or the original game's network protocol. Do not expose the private interface as a public login endpoint.
 

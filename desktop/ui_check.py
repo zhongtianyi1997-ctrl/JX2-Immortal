@@ -51,6 +51,25 @@ def smoke(folder):
             panel.create_button.invoke()
             panel.login_button.invoke()
         assert "Session" in panel.notice.get() and len(panel.rows) == 1
+        with patch.object(panel, "ask", side_effect=["តារា", password]):
+            panel.character_button.invoke()
+        root.update()
+        assert len(panel.roster) == 1 and panel.tabs.index("current")==1
+        character = panel.characters.selection()[0]
+        panel.window.destroy()
+        app.accounts()
+        root.update()
+        panel=app.account_panel
+        assert panel.roster[character]["display"] == "តារា"
+        panel.tabs.select(1)
+        panel.characters.selection_set(character)
+        root.update()
+        with patch.object(panel, "ask", return_value=password):
+            panel.login_button.invoke()
+        assert "តារា" in panel.notice.get() and "Session" in panel.notice.get()
+        panel.tabs.select(0)
+        root.update()
+        print("Verified private character creation, restart, authenticated selection and logout.")
         with patch.object(manager.messagebox, "askyesno", return_value=True):
             panel.toggle_button.invoke()
             assert panel.store.players()[0]["disabled"]

@@ -11,6 +11,7 @@ import sqlite3
 import stat
 import sys
 import time
+import unicodedata
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "JX2-Desktop"
 TTL = 30 * 60
@@ -40,6 +41,16 @@ def _name(value):
     if not isinstance(value, str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]{2,19}', value):
         raise ValueError("name")
     return value
+
+
+def character_name(value):
+    if not isinstance(value, str):
+        raise ValueError("character")
+    name = unicodedata.normalize("NFC", value)
+    if (not 1 <= len(name) <= 24 or not name[0].isalpha()
+            or any(c != '_' and unicodedata.category(c)[0] not in 'LMN' for c in name)):
+        raise ValueError("character")
+    return name
 
 
 def _token_hash(value):
@@ -81,6 +92,16 @@ class Accounts:
                 CREATE TABLE IF NOT EXISTS events(
                   seq INTEGER PRIMARY KEY, player TEXT NOT NULL REFERENCES players(id),
                   action TEXT NOT NULL, occurred INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS characters(
+                  id TEXT PRIMARY KEY NOT NULL, player TEXT NOT NULL REFERENCES players(id),
+                  display TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
+                  revision INTEGER NOT NULL DEFAULT 0, snapshot BLOB
+                );
+                CREATE INDEX IF NOT EXISTS roster ON characters(player,id);
+                CREATE TABLE IF NOT EXISTS selected(
+                  session BLOB PRIMARY KEY NOT NULL REFERENCES sessions(digest) ON DELETE CASCADE,
+                  character TEXT UNIQUE NOT NULL REFERENCES characters(id)
                 );
             """)
 
@@ -176,13 +197,98 @@ class Accounts:
             self._event(db, p['id'], 'login')
             return dict(id=p['id'], name=p['name'], token=token, expires=now+TTL)
 
+    @staticmethod
+    def _identity(db, digest):
+        return db.execute("""
+            SELECT id,name,expires FROM sessions JOIN players ON players.id=sessions.player
+            WHERE digest=? AND expires>? AND disabled=0
+        """, (digest, int(time.time()))).fetchone()
+
     def validate(self, token):
         with closing(self._connect()) as db:
-            row = db.execute("""
-                SELECT id,name,expires FROM sessions JOIN players ON players.id=sessions.player
-                WHERE digest=? AND expires>? AND disabled=0
-            """, (_token_hash(token), int(time.time()))).fetchone()
+            row = self._identity(db, _token_hash(token))
             return dict(row) if row else None
+
+    def owner_roster(self):
+        # Local administrator view. Never return saved world data or session keys.
+        with closing(self._connect()) as db:
+            return [dict(r) for r in db.execute("""
+                SELECT c.id,c.player,p.name,c.display,c.created,c.revision
+                FROM characters c JOIN players p ON p.id=c.player ORDER BY p.name,c.name_key
+            """)]
+
+    def create_character(self, token, display):
+        name = character_name(display)
+        key = unicodedata.normalize('NFC', name.casefold())
+        with self._transaction() as db:
+            owner = self._identity(db, _token_hash(token))
+            if not owner or db.execute("SELECT 1 FROM characters WHERE name_key=?", (key,)).fetchone():
+                return None
+            cid = secrets.token_hex(16)
+            db.execute("INSERT INTO characters(id,player,display,name_key,created) VALUES(?,?,?,?,?)",
+                       (cid, owner['id'], name, key, int(time.time())))
+            self._event(db, owner['id'], 'character-created')
+            return dict(character=cid, display=name)
+
+    def roster(self, token, after=''):
+        if not isinstance(after, str) or not re.fullmatch('(?:[a-f0-9]{32})?', after):
+            return None
+        with self._transaction() as db:
+            owner = self._identity(db, _token_hash(token))
+            if not owner:
+                return None
+            rows = db.execute("""
+                SELECT id AS character,display,revision FROM characters
+                WHERE player=? AND id>? ORDER BY id LIMIT 6
+            """, (owner['id'], after)).fetchall()
+            return dict(characters=[dict(r) for r in rows[:5]],
+                        next=rows[4]['character'] if len(rows)>5 else None)
+
+    def select_character(self, token, character):
+        if not isinstance(character, str) or not re.fullmatch('[a-f0-9]{32}', character):
+            return None
+        digest = _token_hash(token)
+        with self._transaction() as db:
+            db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
+            owner = self._identity(db, digest)
+            if not owner:
+                return None
+            row = db.execute("""
+                SELECT id AS character,display,revision FROM characters
+                WHERE id=? AND player=? AND NOT EXISTS (
+                    SELECT 1 FROM selected WHERE character=? AND session<>?)
+            """, (character, owner['id'], character, digest)).fetchone()
+            if not row:
+                return None
+            db.execute("""INSERT INTO selected(session,character) VALUES(?,?)
+                          ON CONFLICT(session) DO UPDATE SET character=excluded.character""",
+                       (digest, character))
+            self._event(db, owner['id'], 'character-selected')
+            return dict(row)
+
+    def checkpoint(self, token, character, *, revision=None, snapshot=None):
+        """Trusted world process only. No client request accepts a snapshot or revision."""
+        if not isinstance(character, str):
+            return None
+        if snapshot is not None and (type(revision) is not int or not 0 <= revision < 2**63-1
+                                     or not isinstance(snapshot, bytes) or len(snapshot) > 1024*1024):
+            raise ValueError('checkpoint')
+        digest = _token_hash(token)
+        with self._transaction() as db:
+            owner = self._identity(db, digest)
+            if not owner:
+                return None
+            row = db.execute("""
+                SELECT c.revision,c.snapshot FROM selected s JOIN characters c ON s.character=c.id
+                WHERE s.session=? AND c.id=? AND c.player=?
+            """, (digest, character, owner['id'])).fetchone()
+            if not row or snapshot is None:
+                return dict(row) if row else None
+            if revision != row['revision']:
+                return None
+            db.execute('UPDATE characters SET revision=revision+1,snapshot=? WHERE id=?',
+                       (snapshot, character))
+            return dict(revision=revision+1)
 
     def logout(self, token):
         with self._transaction() as db:
@@ -197,6 +303,12 @@ def request(store, data):
         result = store.login(data['name'], data['password'])
     elif op == 'validate' and set(data) == {'op','token'}:
         result = store.validate(data['token'])
+    elif op == 'character.create' and set(data) == {'op','token','display'}:
+        result = store.create_character(data['token'], data['display'])
+    elif op == 'character.list' and set(data) in ({'op','token'}, {'op','token','after'}):
+        result = store.roster(data['token'], data.get('after', ''))
+    elif op == 'character.select' and set(data) == {'op','token','character'}:
+        result = store.select_character(data['token'], data['character'])
     elif op == 'logout' and set(data) == {'op','token'}:
         store.logout(data['token'])
         return {'ok':True}

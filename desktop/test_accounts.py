@@ -97,6 +97,87 @@ class IdentityTests(unittest.TestCase):
         with patch.object(accounts.time,'time',return_value=now+61):
             self.assertIsNotNone(self.store.login(self.name,self.pwd))
 
+    def test_character_recovery_ownership_and_stale_saves(self):
+        player=self.store.create(self.name,self.pwd)
+        second_password=secrets.token_urlsafe(20)
+        self.store.create('SecondPlayer',second_password)
+        def credentials():
+            return self.store.login(self.name,self.pwd)['token']
+        first=credentials()
+        other=self.store.login('SecondPlayer',second_password)['token']
+        new=self.store.create_character(first,'វីរៈ')
+        cid=new['character']
+        self.assertEqual(new['display'],'វីរៈ')
+        self.assertIsNone(self.store.checkpoint(first,cid))
+        self.assertIsNone(self.store.select_character(other,cid))
+        self.assertIsNone(self.store.checkpoint(other,cid,revision=0,snapshot=b'not owner'))
+        self.assertIsNone(self.store.create_character(other,'វីរៈ'))
+        self.assertFalse(self.store.roster(other)['characters'])
+        self.assertEqual(self.store.select_character(first,cid)['revision'],0)
+        saved=secrets.token_bytes(256)
+        self.assertEqual(self.store.checkpoint(first,cid,revision=0,snapshot=saved),{'revision':1})
+        self.assertIsNone(self.store.checkpoint(first,cid,revision=0,snapshot=b'stale'))
+        second=credentials()
+        self.assertIsNone(self.store.select_character(second,cid))
+        self.store.logout(first)
+        self.assertIsNone(self.store.checkpoint(first,cid))
+        fresh=accounts.Accounts(self.root)
+        self.assertEqual(fresh.select_character(second,cid)['revision'],1)
+        self.assertEqual(fresh.checkpoint(second,cid),dict(revision=1,snapshot=saved))
+        self.assertNotIn('snapshot',fresh.owner_roster()[0])
+        self.assertNotIn('snapshot',fresh.roster(second)['characters'][0])
+        self.store.manage(player,'disable')
+        self.assertIsNone(fresh.roster(second))
+        self.assertIsNone(fresh.checkpoint(second,cid,revision=1,snapshot=b'blocked'))
+        self.store.manage(player,'enable')
+        self.assertIsNone(fresh.select_character(second,cid))
+        after=credentials()
+        self.assertIsNotNone(fresh.select_character(after,cid))
+        self.assertEqual(fresh.checkpoint(after,cid)['snapshot'],saved)
+
+    def test_character_pipe_uses_persisted_membership_in_a_new_process(self):
+        self.store.create(self.name,self.pwd)
+        def invoke(**kwargs):
+            result=subprocess.run([sys.executable,'-I','-B',accounts.__file__,'--pipe'],
+                cwd=self.root,input=(json.dumps(kwargs)+'\n').encode(),capture_output=True,timeout=20,check=True)
+            return json.loads(result.stdout)
+        session=invoke(op='login',name=self.name,password=self.pwd)['token']
+        created=invoke(op='character.create',token=session,display='PlayerOne')
+        cid=created['character']
+        self.assertTrue(invoke(op='character.select',token=session,character=cid)['ok'])
+        self.assertTrue(invoke(op='logout',token=session)['ok'])
+        self.assertFalse(invoke(op='character.select',token=session,character=cid)['ok'])
+        fresh=invoke(op='login',name=self.name,password=self.pwd)['token']
+        self.assertEqual(invoke(op='character.list',token=fresh)['characters'][0]['character'],cid)
+        self.assertEqual(invoke(op='character.select',token=fresh,character=cid)['display'],'PlayerOne')
+        self.assertFalse(invoke(op='character.create',token=fresh,display='Fake',player='other')['ok'])
+        self.assertFalse(invoke(op='character.select',token=fresh,character=cid,revision=132)['ok'])
+        self.assertFalse(invoke(op='checkpoint',token=fresh,character=cid,snapshot='injected')['ok'])
+        self.assertEqual(self.store.checkpoint(fresh,cid),dict(revision=0,snapshot=None))
+
+    def test_character_names_pagination_and_expiry(self):
+        self.store.create(self.name,self.pwd)
+        session=self.store.login(self.name,self.pwd)
+        token=session['token']
+        for title in ['','\tPlayer','12','a\u200b','a/b','a'*25,'a\n',123,None]:
+            with self.assertRaises(ValueError):
+                self.store.create_character(token,title)
+        for title in ['Mango','café','តារា','Dawn','Little_One','月光','Moon2']:
+            self.assertIsNotNone(self.store.create_character(token,title))
+        self.assertIsNone(self.store.create_character(token,'MANGO'))
+        self.assertIsNone(self.store.create_character(token,'CAFE\u0301'))
+        head=self.store.roster(token)
+        tail=self.store.roster(token,head['next'])
+        self.assertIsNone(tail['next'])
+        self.assertEqual(len({c['character'] for c in head['characters']+tail['characters']}),7)
+        cid=head['characters'][0]['character']
+        self.assertIsNotNone(self.store.select_character(token,cid))
+        with patch.object(accounts.time,'time',return_value=session['expires']):
+            self.assertIsNone(self.store.create_character(token,'TooLate'))
+            self.assertIsNone(self.store.checkpoint(token,cid))
+            self.assertIsNone(self.store.roster(token))
+            self.assertIsNone(self.store.select_character(token,cid))
+
     def test_bad_messages_and_release_exclusions(self):
         data=io.BytesIO(b'bad\n[]\n{"op":"reset"}\n'+b'x'*4100+b'\n')
         out=io.BytesIO()
