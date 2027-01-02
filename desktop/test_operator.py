@@ -6,13 +6,16 @@ import http.client
 import json
 import os
 from pathlib import Path
+import struct
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch as mock_patch
 
 from audit import audit, describe
 from operator_host import DEFAULT, configure, server_list, setup
 from patch import REQUIRED, installation, inventory, preview
+from server_directory import PATHS, encode, read_pair, stage_directory, unpack
 from update import prepare, sync
 
 
@@ -40,6 +43,72 @@ class OperatorTests(unittest.TestCase):
                 record("absent.bin", b"not present")],
             "launcherFiles": [record("launcher.bin", b"new")],
         }
+
+    def directory_fixture(self, root):
+        body = (b"[List]\r\nRegionCount=1\r\n[Region_0]\r\n0_Address=192.0.2.19\r\n"
+                b"[TopServers]\r\n0_Server=0,0\r\n")
+        size = len(body)
+        data = (struct.pack("<4sIII16x", b"EOPI", 2, 32 + 2*size, 32) + body + body +
+                struct.pack("<8I", 21, 32, size, size, 34, 32 + size, size, size))
+        for name in PATHS:
+            dest = root / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        self.assertEqual(encode(*unpack(data)), data)
+        return data
+
+    def test_staged_lists_match_local_api_without_changing_client(self):
+        setup(self.home, self.project)
+        for client in (self.client, self.project, self.home.parent / "Mac/Prefix/drive_c/JX2Immortal/Launcher"):
+            with self.subTest(path=client.name):
+                original = self.directory_fixture(client)
+                for name in REQUIRED:
+                    (client / name).write_bytes(b"fixture")
+                configure(self.home, "192.168.1.7", False)
+                folder = stage_directory(self.home.parent)
+                self.assertEqual(folder.parent, self.home)
+                ids, result = read_pair(folder)
+                self.assertEqual(ids, (21, 34))
+                self.assertEqual(result.decode("ascii"), server_list("192.168.1.7")["ini"])
+                self.assertNotIn(b"192.0.2.19", result)
+                for name in PATHS:
+                    self.assertEqual((client / name).read_bytes(), original)
+                    self.assertEqual((folder / name).read_bytes().count(b"192.168.1.7"), 2)
+                configure(self.home, "10.0.0.14", False)
+                later = stage_directory(self.home.parent)
+                self.assertNotEqual(folder, later)
+                self.assertEqual(read_pair(folder), (ids, result))
+                self.assertIn(b"10.0.0.14", read_pair(later)[1])
+                for name in PATHS:
+                    (client / name).unlink()
+
+    def test_directory_rejects_malformed_tables_and_inconsistent_copies(self):
+        setup(self.home, self.project)
+        data = self.directory_fixture(self.client)
+        with self.assertRaises(ValueError):
+            stage_directory(self.home.parent)
+        configure(self.home, "192.168.1.7", False)
+        for offset in [0, 4, 8, 12, 18, 33, -28, -24, -4]:
+            changed = bytearray(data)
+            changed[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                unpack(changed)
+        for invalid in (b"", data[:-1], data + b"extra", bytes(65537),
+                        data.replace(b"[List]", b"ignore"), data[:-16] + data[-32:-28] + data[-12:]):
+            with self.assertRaises(ValueError):
+                unpack(invalid)
+        (self.client / PATHS[1]).write_bytes(data.replace(b".19", b".20"))
+        with self.assertRaises(ValueError):
+            stage_directory(self.home.parent)
+        self.assertFalse(list(self.home.glob("directory-*")))
+
+    def test_failed_directory_export_is_removed(self):
+        setup(self.home, self.project)
+        self.directory_fixture(self.client)
+        configure(self.home, "192.168.1.7", False)
+        with mock_patch("server_directory.encode", return_value=b"truncated"), self.assertRaises(ValueError):
+            stage_directory(self.home.parent)
+        self.assertFalse(list(self.home.glob("directory-*")))
 
     def test_split_files_missing_and_changed_without_fetch(self):
         self.index.write_text(json.dumps(self.data))
@@ -221,6 +290,10 @@ class OperatorTests(unittest.TestCase):
         self.assertTrue(status["serverListed"] and status["updateReady"])
         self.assertFalse(status["gameLoginVerified"])
         data = self.get("/api/client/server-list?t=1", 200)
+        self.directory_fixture(self.client)
+        folder = stage_directory(self.home.parent)
+        self.assertEqual(read_pair(folder)[1].decode("ascii"), data["ini"])
+        self.get("/" + folder.name + "/" + PATHS[0], 404)
         ini = configparser.ConfigParser()
         ini.read_string(data["ini"])
         self.assertEqual(ini["Region_0"]["0_Title"], "JX2 Immortal")

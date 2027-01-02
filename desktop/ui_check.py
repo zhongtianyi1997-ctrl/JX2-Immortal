@@ -10,6 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import manager
+from server_directory import PATHS, encode, read_pair
+from operator_host import server_list
 from update import state
 
 
@@ -100,6 +102,17 @@ def smoke(folder):
             app.settings()
             finish()
             assert "Operator" in app.message.get() and "launcher.json" in app.message.get()
+            client = manager.HOME.parent / "Client"
+            sample = encode((101, 102), server_list("192.168.1.11")["ini"].encode("ascii"))
+            for name in PATHS:
+                (client / name).parent.mkdir(parents=True, exist_ok=True)
+                (client / name).write_bytes(sample)
+            app.settings()
+            finish()
+            exports = list((manager.HOME.parent / "Operator").glob("directory-*"))
+            assert len(exports) == 1 and exports[0].name in app.message.get()
+            assert read_pair(exports[0])[1].decode("ascii") == server_list("192.168.1.7")["ini"]
+            assert all((client / name).read_bytes() == sample for name in PATHS)
         app.operate()
         finish()
         assert app.operator and app.local.get().endswith("/health")

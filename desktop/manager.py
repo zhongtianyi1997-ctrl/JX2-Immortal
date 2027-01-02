@@ -12,6 +12,7 @@ from audit import audit, describe
 from account_panel import AccountPanel
 import cloud_status
 from operator_host import configure, local_service, setup
+from server_directory import stage_directory
 from patch import PRIVATE, inspect, installation, inventory, preview, read_config, read_release
 from update import prepare, rollback, state, sync
 
@@ -259,7 +260,7 @@ class Manager:
             self.message.set("ការងារបានឈប់។\n" + str(exc))
             return
         address = simpledialog.askstring("JX2 Immortal", "IPv4 សម្រាប់បញ្ជីសាកល្បង។ ទុកទំនេរបើមិនទាន់មាន។\n"
-                                         "ការរក្សាទុកមិនប្ដូរ Server ដែលហ្គេមប្រើទេ។",
+                                         "បើមាន IP កម្មវិធីនឹងបង្កើតបញ្ជី PAK ក្នុង Operator ដាច់ពីហ្គេមដើម។",
                                          parent=self.root, initialvalue=current.get("gameServerIPv4") or "")
         if address is None:
             return
@@ -269,8 +270,22 @@ class Manager:
         if selected is None:
             return
         def task():
-            configure(home, address.strip() or None, selected)
-            return "បានរក្សាទុកបញ្ជីសាកល្បងក្នុង Operator។\n" + inventory(home.parent)
+            ip = address.strip() or None
+            configure(home, ip, selected)
+            if not ip:
+                return "បានបិទបញ្ជីសាកល្បងក្នុង Operator។\n" + inventory(home.parent)
+            try:
+                export = stage_directory(home.parent)
+            except FileNotFoundError:
+                return ("បានរក្សាទុក IP ក្នុង Operator។ ខ្វះឯកសារបញ្ជី Server ដើមសម្រាប់បង្កើត PAK។\n"
+                        + inventory(home.parent))
+            except (OSError, ValueError):
+                return ("បានរក្សាទុក IP ក្នុង Operator។ មិនអាចផ្ទៀងផ្ទាត់ឬបង្កើត PAK ទាំងពីរបានទេ។\n"
+                        "ហ្គេមដើមនៅដដែល។ សូមផ្ទៀងផ្ទាត់កំណែ Client និងឯកសារបញ្ជី Server។")
+            return ("បានបង្កើត និងផ្ទៀងផ្ទាត់បញ្ជី JX2 Immortal ទាំងពីរ។\n"
+                    f"JX2-Desktop/Operator/{export.name}/\n"
+                    "ច្បាប់សាកល្បងនេះមិនបានប្ដូរ Server ពេលចុច Play ទេ។\n"
+                    "មិនទាន់បានសាក Login ឬចូលផែនទីលើ Server នេះទេ។")
         self.run(task)
 
     def operate(self):

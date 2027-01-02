@@ -23,9 +23,9 @@ def server_list(address):
         raise ValueError("Expected a LAN or Internet game server address.")
     ini = "\r\n".join([
         "[List]", "RegionCount=1", "Region_0=<color=green>JX2 Immortal<color>",
-        "AdviceRegion=0", "AdviceSvr=0-0", "[Region_0]", "Count=1",
+        "AdviceRegion=0", "AdviceSvr=0-0", "", "[Region_0]", "Count=1",
         "0_Title=JX2 Immortal", f"0_Address={ip}", "0_GroupName=1",
-        "[TopServers]", "Count=1", "0_Title=<color=green>JX2 Immortal<color>",
+        "", "[TopServers]", "Count=1", "0_Title=<color=green>JX2 Immortal<color>",
         "0_Server=0,0", "",
     ])
     return {"ok": True, "ini": ini}
